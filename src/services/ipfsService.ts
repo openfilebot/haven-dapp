@@ -13,6 +13,7 @@ import {
   getIpfsErrorMessage,
 } from '@/lib/ipfs'
 import { isFilecoinPieceCid, requirePieceCid } from '@/lib/download-cid'
+import { fetchFblStoredBytes } from '@/lib/fbl-read'
 import { linkAbortSignal } from '@/lib/abort-signal'
 import { downloadFromSynapse, SynapseError } from '@/lib/synapse'
 import type { Video } from '@/types/video'
@@ -113,6 +114,36 @@ export async function fetchPinnedContent(
   const catalogOwner =
     options.catalogOwner?.trim() ||
     (video.owner?.trim().length ? video.owner.trim() : undefined)
+
+  // FBL large files (gated only): `piece` locates the manifest piece and
+  // a dag-cbor `fcid` is the FBL root candidate. The manifest's own piece
+  // index proves the layout; without one this returns null and the legacy
+  // single-piece path below runs. Clear `fcid`-only records never enter.
+  const isGated = video.isEncrypted || video.encryptionMetadata != null
+  if (isGated && video.filecoinCid?.trim()) {
+    const startTime = performance.now()
+    const data = await fetchFblStoredBytes({
+      fcid: video.filecoinCid,
+      manifestPiece: pieceCid,
+      fetchPieceBytes: async (leafOrManifestPiece) =>
+        (
+          await fetchPieceFromSynapse(leafOrManifestPiece, {
+            ...options,
+            catalogOwner,
+          })
+        ).data,
+      onProgress: options.onProgress,
+    })
+    if (data != null) {
+      return {
+        data,
+        url: `synapse://${pieceCid}`,
+        gateway: 'synapse',
+        size: data.byteLength,
+        duration: performance.now() - startTime,
+      }
+    }
+  }
 
   return fetchPieceFromSynapse(pieceCid, {
     ...options,

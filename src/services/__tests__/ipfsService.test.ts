@@ -4,6 +4,8 @@
  * @module services/__tests__/ipfsService
  */
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   fetchPieceFromSynapse,
@@ -179,6 +181,96 @@ describe('ipfsService', () => {
           signal: expect.any(AbortSignal),
         })
       )
+    })
+  })
+
+  describe('fetchPinnedContent FBL large files', () => {
+    const FBL = JSON.parse(
+      readFileSync(
+        join(process.cwd(), 'haven-aol', 'tests', 'fixtures', 'fbl-manifest.json'),
+        'utf-8'
+      )
+    ).flat as {
+      rootCid: string
+      manifestCarHex: string
+      manifestPieceHex: string
+      manifestPieceCid: string
+      fileHex: string
+      leaves: { cid: string; piece: string; dataHex: string }[]
+    } & { noIndexManifestCarHex: string; noIndexRootCid: string }
+    const unhex = (s: string) => new Uint8Array(Buffer.from(s, 'hex'))
+
+    function mockFblDownload(manifestBytes: Uint8Array) {
+      const leafByPiece = new Map(
+        FBL.leaves.map((l) => [l.piece, unhex(l.dataHex)])
+      )
+      vi.mocked(downloadFromSynapse).mockImplementation(
+        async (pieceCid: string) => {
+          if (pieceCid === FBL.manifestPieceCid) return manifestBytes
+          const leaf = leafByPiece.get(pieceCid)
+          if (leaf == null) throw new Error(`unexpected piece ${pieceCid}`)
+          return leaf
+        }
+      )
+    }
+
+    it('assembles stored bytes leaf-by-leaf for a gated FBL root', async () => {
+      mockFblDownload(unhex(FBL.manifestPieceHex))
+
+      const result = await fetchPinnedContent(
+        testVideo({
+          pieceCid: FBL.manifestPieceCid,
+          filecoinCid: FBL.rootCid,
+          isEncrypted: true,
+        })
+      )
+
+      expect(result.data).toEqual(unhex(FBL.fileHex))
+      expect(result.size).toBe(unhex(FBL.fileHex).length)
+      expect(downloadFromSynapse).toHaveBeenCalledWith(
+        FBL.manifestPieceCid,
+        expect.objectContaining({ catalogOwner: OWNER })
+      )
+      for (const leaf of FBL.leaves) {
+        expect(downloadFromSynapse).toHaveBeenCalledWith(
+          leaf.piece,
+          expect.objectContaining({ catalogOwner: OWNER })
+        )
+      }
+    })
+
+    it('falls back to the legacy piece when the manifest has no FBL index', async () => {
+      const legacy = new Uint8Array([9, 8, 7])
+      vi.mocked(downloadFromSynapse)
+        .mockResolvedValueOnce(unhex(FBL.noIndexManifestCarHex))
+        .mockResolvedValueOnce(legacy)
+
+      const result = await fetchPinnedContent(
+        testVideo({
+          pieceCid: FBL.manifestPieceCid,
+          filecoinCid: FBL.noIndexRootCid,
+          isEncrypted: true,
+        })
+      )
+
+      expect(result.data).toEqual(legacy)
+      expect(downloadFromSynapse).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps clear fcid-only records on the legacy path', async () => {
+      const clear = new Uint8Array([1, 1, 1])
+      vi.mocked(downloadFromSynapse).mockResolvedValueOnce(clear)
+
+      const result = await fetchPinnedContent(
+        testVideo({
+          pieceCid: FBL.manifestPieceCid,
+          filecoinCid: FBL.rootCid,
+          isEncrypted: false,
+        })
+      )
+
+      expect(result.data).toEqual(clear)
+      expect(downloadFromSynapse).toHaveBeenCalledTimes(1)
     })
   })
 
