@@ -6,7 +6,7 @@ Complete documentation for the Haven DApp video caching system.
 
 The Haven video cache system provides fast, encrypted video playback with intelligent caching. It implements a **cache-first strategy** where decrypted video content is stored locally after the first play, enabling instant playback on subsequent views.
 
-Decryption uses [Haven-AOL](https://github.com/HavenCTO/haven-aol) (Always Online)—an ICP-native protocol for conditional, token-gated access via VetKD keys—not Lit Protocol.
+Decryption uses [openfilebot/haven-aol](https://github.com/openfilebot/haven-aol) (Always Online)—an ICP-native protocol for conditional, token-gated access via VetKD keys—not Lit Protocol.
 
 ## Documentation
 

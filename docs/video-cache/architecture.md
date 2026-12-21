@@ -171,12 +171,12 @@ The Service Worker is the critical bridge between the video element and the cach
 
 ### Haven-AOL Gate Authentication
 
-**Why**: Each encrypted video is protected by a Haven-AOL gate ([Always Online](https://github.com/HavenCTO/haven-aol)): the user signs an EIP-712 `GateRequest`, the ICP canister verifies conditional access (e.g. token balance on EVM), and the browser unwraps the VetKD-protected AES key.
+**Why**: Each encrypted video is protected by a Haven-AOL gate ([Always Online](https://github.com/openfilebot/haven-aol)): the user signs an EIP-712 `GateRequest`, the ICP canister verifies conditional access (e.g. token balance on EVM), and the browser unwraps the VetKD-protected AES key.
 
 - Cold path (first play per video): wallet popup + ICP round-trip — typically 1–3s for signing plus network latency
 - Warm path: AES key already in `aes-key-cache` — no wallet popup
 
-**Protocol reference**: [github.com/HavenCTO/haven-aol](https://github.com/HavenCTO/haven-aol)
+**Protocol reference**: [github.com/openfilebot/haven-aol](https://github.com/openfilebot/haven-aol)
 
 ### AES Key Caching
 

@@ -19,7 +19,7 @@ jobs:
       - name: Checkout Haven-AOL SDK
         uses: actions/checkout@v4
         with:
-          repository: Haven-hvn/haven-aol
+          repository: openfilebot/haven-aol
           path: haven-aol
 
       - name: Setup Node.js
@@ -54,7 +54,7 @@ jobs:
       - name: Checkout Haven-AOL SDK
         uses: actions/checkout@v4
         with:
-          repository: Haven-hvn/haven-aol
+          repository: openfilebot/haven-aol
           path: haven-aol
 
       - name: Setup Node.js

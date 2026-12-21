@@ -1,6 +1,6 @@
 # Haven - Decentralized Video Library
 
-Web3 video streaming with encrypted content via [Always Online (AOL)](https://github.com/haven-hvn/haven-aol), IPFS/Filecoin storage, and wallet auth. AOL is an ICP-native protocol for conditional, token-gated access using VetKD keys.
+Web3 video streaming with encrypted content via [Always Online (AOL)](https://github.com/openfilebot/haven-aol), IPFS/Filecoin storage, and wallet auth. AOL is an ICP-native protocol for conditional, token-gated access using VetKD keys.
 
 ## Tech Stack
 
@@ -86,7 +86,7 @@ import { useAppKitAccount } from '@reown/appkit/react';
 const { address, isConnected } = useAppKitAccount();
 ```
 
-Haven-AOL releases content keys through conditional gates: user signs an EIP-712 `GateRequest`, the ICP canister verifies access, and the browser unwraps the VetKD-protected AES key. See [haven-aol](https://github.com/haven-hvn/haven-aol). Upload/encryption is handled by [haven-cli](https://github.com/haven-hvn/haven-cli); this dapp focuses on playback:
+Haven-AOL releases content keys through conditional gates: user signs an EIP-712 `GateRequest`, the ICP canister verifies access, and the browser unwraps the VetKD-protected AES key. See [haven-aol](https://github.com/openfilebot/haven-aol). Upload/encryption is handled by [haven-cli](https://github.com/openfilebot/haven-cli); this dapp focuses on playback:
 
 ```typescript
 import { decryptContentKey } from '@/lib/haven-aol';
@@ -104,7 +104,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Resources
 
-- [Next.js](https://nextjs.org/docs) · [wagmi](https://wagmi.sh/) · [Haven-AOL](https://github.com/haven-hvn/haven-aol) · [AppKit](https://docs.reown.com/appkit/overview) · [Playwright](https://playwright.dev/)
+- [Next.js](https://nextjs.org/docs) · [wagmi](https://wagmi.sh/) · [Haven-AOL](https://github.com/openfilebot/haven-aol) · [AppKit](https://docs.reown.com/appkit/overview) · [Playwright](https://playwright.dev/)
 
 ## License
 

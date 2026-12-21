@@ -471,7 +471,7 @@ await deleteStaging(video.id) // Clean up staging
 
 ## Haven-AOL Decryption
 
-[Haven-AOL](https://github.com/HavenCTO/haven-aol) (Always Online) is the ICP-native protocol used for conditional, token-gated access. Playback decrypts content keys via EIP-712 gate signatures and VetKD unwrap on the Haven-AOL canister.
+[openfilebot/haven-aol](https://github.com/openfilebot/haven-aol) (Always Online) is the ICP-native protocol used for conditional, token-gated access. Playback decrypts content keys via EIP-712 gate signatures and VetKD unwrap on the Haven-AOL canister.
 
 ### decryptContentKey
 
@@ -509,7 +509,7 @@ const { aesKey, fromCache } = await decryptContentKey({
 // fromCache === true → no wallet popup (AES key cache hit)
 ```
 
-See also `decryptCidWithHavenAol` for encrypted piece-CID layers. Protocol details: [github.com/HavenCTO/haven-aol](https://github.com/HavenCTO/haven-aol).
+See also `decryptCidWithHavenAol` for encrypted piece-CID layers. Protocol details: [github.com/openfilebot/haven-aol](https://github.com/openfilebot/haven-aol).
 
 ---
 

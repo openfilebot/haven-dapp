@@ -123,7 +123,7 @@ test('should persist Haven-AOL nonce in localStorage', async ({
 });
 ```
 
-See [Haven-AOL](https://github.com/HavenCTO/haven-aol) for the gate protocol.
+See [openfilebot/haven-aol](https://github.com/openfilebot/haven-aol) for the gate protocol.
 
 ## Available Fixtures
 

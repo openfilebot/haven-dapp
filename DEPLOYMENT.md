@@ -181,7 +181,7 @@ The following security headers are configured in `next.config.mjs`:
 ### Runtime Errors
 
 1. **WalletConnect issues**: Verify `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is set
-2. **Haven-AOL / decryption errors**: Verify `NEXT_PUBLIC_ICP_HOST`, `NEXT_PUBLIC_HAVEN_AOL_CANISTER_ID`, and EIP-712 variables match your deployment (see [haven-aol](https://github.com/HavenCTO/haven-aol))
+2. **Haven-AOL / decryption errors**: Verify `NEXT_PUBLIC_ICP_HOST`, `NEXT_PUBLIC_HAVEN_AOL_CANISTER_ID`, and EIP-712 variables match your deployment (see [haven-aol](https://github.com/openfilebot/haven-aol))
 3. **IPFS loading failures**: Verify IPFS gateway URLs in next.config.js
 
 ### Performance Issues

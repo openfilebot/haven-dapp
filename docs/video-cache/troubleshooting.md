@@ -208,7 +208,7 @@ console.log('Haven-AOL valid:', isHavenAolConfigValid())
 console.log('Config:', getHavenAolConfig())
 ```
 
-See [haven-aol](https://github.com/HavenCTO/haven-aol) and `.env.local.example` for canister and EIP-712 variables.
+See [openfilebot/haven-aol](https://github.com/openfilebot/haven-aol) and `.env.local.example` for canister and EIP-712 variables.
 
 #### Solution 3: Prefetch before play
 

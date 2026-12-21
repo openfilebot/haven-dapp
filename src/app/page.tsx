@@ -236,7 +236,22 @@ export default function LandingPage() {
               <Link href="/publish">Publish</Link>
               <Link href="/community">Community</Link>
               <Link href="/settings">Settings</Link>
-              <a href="https://github.com/Haven-hvn/haven-dapp">GitHub</a>
+              <a href="https://github.com/openfilebot/haven-dapp">GitHub</a>
+              <a
+                href="https://x.com/openfilebot"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Openfilebot on X"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                >
+                  <path d="M18.901 1H22.58l-8.04 9.19L24 23h-7.406l-5.8-7.584L4.15 23H.47l8.6-9.832L0 1h7.594l5.243 6.926L18.901 1zM17.61 20.8h2.04L6.48 3.09H4.29L17.61 20.8z" />
+                </svg>
+              </a>
             </nav>
             <div className="lp-footer-proto">
               <p className="lp-footer-line">Arkiv · ICP · EVM · Filecoin</p>

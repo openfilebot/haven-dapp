@@ -8,7 +8,7 @@ const sdkDir = join(root, 'haven-aol', 'packages', 'typescript');
 
 if (!existsSync(join(sdkDir, 'package.json'))) {
   console.log(
-    'Skipping haven-aol SDK install: clone https://github.com/Haven-hvn/haven-aol to haven-aol'
+    'Skipping haven-aol SDK install: clone https://github.com/openfilebot/haven-aol to haven-aol'
   );
   process.exit(0);
 }
