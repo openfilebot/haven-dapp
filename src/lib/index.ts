@@ -331,13 +331,13 @@ export {
   type BenchmarkOptions,
 } from './perf-benchmarks'
 
-// FEE (FRC-0120) decryption — the only format the dapp opens
+// FEE (FRC-0120) sealed-object streaming — the shared haven-aol/stream
+// module over filecoin-encryption-envelope; the only format the dapp opens
 export {
-  decryptFeeSealed,
-  decryptFeeSealedChunks,
-  parseFeeHeader,
   concatenateChunks,
   isFeeEnvelope,
-  type FeeDecryptProgress,
-  type FeeHeader,
-} from './fee-decrypt'
+  openSealed,
+  type DecryptProgress,
+  type SealedObject,
+} from 'haven-aol/stream'
+export { decryptToPlaintext, type FeeDecryptProgress } from './blob-decrypt'

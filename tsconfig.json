@@ -27,6 +27,9 @@
       ],
       "haven-aol": [
         "./haven-aol/packages/typescript/src/index.ts"
+      ],
+      "haven-aol/stream": [
+        "./haven-aol/packages/typescript/src/stream.ts"
       ]
     },
     "target": "ES2020"

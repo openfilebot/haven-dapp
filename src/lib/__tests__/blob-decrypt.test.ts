@@ -1,6 +1,6 @@
 /**
  * The dapp has exactly one decrypt path: FEE. These tests pin that
- * `decryptToPlaintext` opens FEE envelopes (vectors in fee-decrypt.test.ts)
+ * `decryptToPlaintext` opens FEE envelopes (vectors in haven-aol/stream tests)
  * and refuses everything else loudly — there is no legacy routing and no
  * backwards compatibility.
  *

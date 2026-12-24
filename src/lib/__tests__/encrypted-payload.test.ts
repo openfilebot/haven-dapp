@@ -1,7 +1,7 @@
 /**
  * Payload extraction is FEE-only: a raw Tag 96 envelope passes through,
  * anything else is refused. CAR-block extraction is covered by the
- * fee-decrypt vectors; there are no legacy detectors to pin.
+ * haven-aol/stream vectors; there are no legacy detectors to pin.
  *
  * @module lib/__tests__/encrypted-payload.test
  */

@@ -2,7 +2,7 @@
  * Locate the FEE envelope inside a Synapse / FilBeam download.
  *
  * openfilebot stores one raw-codec block per piece (single-block CARv1),
- * and large files use the FBL manifest layout read by `./fbl-read`. The
+ * and large files use the FBL manifest layout read by `haven-aol/stream`. The
  * piece GET returns CAR bytes, not the raw sealed file, so this module
  * extracts the leaf block that holds the FEE (Tag 96) envelope before
  * decryption. FEE is the only format: there is no legacy extraction, no
@@ -12,7 +12,7 @@
  */
 
 import { CarReader } from '@ipld/car'
-import { isFeeEnvelope } from './fee-decrypt'
+import { isFeeEnvelope } from 'haven-aol/stream'
 
 export class EncryptedPayloadError extends Error {
   constructor(message: string) {

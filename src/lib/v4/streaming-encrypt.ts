@@ -18,7 +18,7 @@
  */
 
 import { generateAESKey, generateIV } from '../crypto'
-import { concatenateChunks } from '../fee-decrypt'
+import { concatenateChunks } from 'haven-aol/stream'
 
 /**
  * Per-subchunk IV derivation (matches haven-cli `_derive_chunk_iv()`):

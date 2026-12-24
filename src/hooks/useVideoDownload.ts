@@ -28,7 +28,7 @@ import { toPlaybackLoadError } from '@/lib/playback-errors'
 import type { WalletClientLike } from '@/lib/haven-aol'
 import { requirePieceCid } from '@/lib/download-cid'
 import { decryptToPlaintext } from '@/lib/blob-decrypt'
-import type { FeeDecryptProgress } from '@/lib/fee-decrypt'
+import type { FeeDecryptProgress } from '@/lib/blob-decrypt'
 import type { Video } from '@/types'
 
 // ============================================================================

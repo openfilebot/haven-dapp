@@ -13,7 +13,7 @@ import {
   getIpfsErrorMessage,
 } from '@/lib/ipfs'
 import { isFilecoinPieceCid, requirePieceCid } from '@/lib/download-cid'
-import { fetchFblStoredBytes } from '@/lib/fbl-read'
+import { fblStoredSource } from 'haven-aol/stream'
 import { linkAbortSignal } from '@/lib/abort-signal'
 import { downloadFromSynapse, SynapseError } from '@/lib/synapse'
 import type { Video } from '@/types/video'
@@ -117,24 +117,31 @@ export async function fetchPinnedContent(
 
   // FBL large files (gated only): `piece` locates the manifest piece and
   // a dag-cbor `fcid` is the FBL root candidate. The manifest's own piece
-  // index proves the layout; without one this returns null and the legacy
-  // single-piece path below runs. Clear `fcid`-only records never enter.
+  // index proves the layout; without one the shared FBL source returns
+  // null and the single-piece path below runs. Clear `fcid`-only records
+  // never enter.
   const isGated = video.isEncrypted || video.encryptionMetadata != null
   if (isGated && video.filecoinCid?.trim()) {
     const startTime = performance.now()
-    const data = await fetchFblStoredBytes({
-      fcid: video.filecoinCid,
-      manifestPiece: pieceCid,
-      fetchPieceBytes: async (leafOrManifestPiece) =>
-        (
-          await fetchPieceFromSynapse(leafOrManifestPiece, {
-            ...options,
-            catalogOwner,
-          })
-        ).data,
-      onProgress: options.onProgress,
+    const fetchPieceBytes = async (leafOrManifestPiece: string) =>
+      (
+        await fetchPieceFromSynapse(leafOrManifestPiece, {
+          ...options,
+          catalogOwner,
+        })
+      ).data
+    let storedSize = 0 // set once the source exists; leaf fetches start on first read
+    const source = await fblStoredSource({
+      rootCid: video.filecoinCid,
+      manifestBytes: await fetchPieceBytes(pieceCid),
+      fetchPiece: fetchPieceBytes,
+      onProgress: (done, total) =>
+        options.onProgress?.(total > 0 ? Math.round((storedSize * done) / total) : 0, storedSize),
     })
-    if (data != null) {
+    if (source != null) {
+      storedSize = source.size
+      const stream = await source.openRange(0, source.size)
+      const data = new Uint8Array(await new Response(stream as BodyInit).arrayBuffer())
       return {
         data,
         url: `synapse://${pieceCid}`,

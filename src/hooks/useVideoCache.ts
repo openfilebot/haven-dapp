@@ -39,8 +39,8 @@ import {
 import { prepareEncryptedContentInputs } from '@/lib/encrypted-playback-prepare'
 import { isPlaybackCancellation, toPlaybackLoadError } from '@/lib/playback-errors'
 import type { WalletClientLike } from '@/lib/haven-aol'
-import { decryptFeeSealedChunks, parseFeeHeader, concatenateChunks } from '@/lib/fee-decrypt'
-import type { FeeDecryptProgress } from '@/lib/fee-decrypt'
+import { concatenateChunks, openSealed, sealedSize } from 'haven-aol/stream'
+import type { FeeDecryptProgress } from '@/lib/blob-decrypt'
 import { createBufferLifecycle } from '@/lib/buffer-lifecycle'
 import type { Video } from '@/types'
 
@@ -346,10 +346,12 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
         // Step 6: Start progressive decryption → MediaSource feeding
         updateStage('streaming')
 
-        // Parse the FEE header to get the estimated chunk count
-        const header = parseFeeHeader(encryptedData)
+        // Open the sealed object through the shared stream module:
+        // the FEE chunk size gives the estimated chunk count.
+        const sealed = await openSealed(encryptedData, { kek: aesKey }, signal)
+        const estimatedChunks = Math.max(1, Math.ceil((await sealedSize(sealed)) / sealed.chunkSize))
         if (isMountedRef.current) {
-          setTotalChunks(header.estimatedChunks)
+          setTotalChunks(estimatedChunks)
         }
 
         // Decrypt and feed chunks progressively
@@ -371,11 +373,11 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
           }
         }
 
-        for await (const chunk of decryptFeeSealedChunks(encryptedData, aesKey, { signal, onProgress })) {
+        for await (const chunk of sealed.chunks({ signal, onProgress })) {
           if (signal.aborted) throw new Error('Loading cancelled')
 
           // Feed to progressive playback (MediaSource SourceBuffer)
-          const isLast = chunkCount + 1 >= header.estimatedChunks ||
+          const isLast = chunkCount + 1 >= estimatedChunks ||
             // More accurate: check if we've consumed all data
             false // Will be corrected by the stream ending
 

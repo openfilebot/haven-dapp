@@ -21,6 +21,10 @@ export default {
       '@': resolve(__dirname, 'src'),
       // The haven-aol SDK ships as a sibling workspace checkout consumed via
       // tsconfig paths; vitest needs an explicit alias for the same target.
+      'haven-aol/stream': resolve(
+        __dirname,
+        'haven-aol/packages/typescript/src/stream.ts'
+      ),
       'haven-aol': resolve(
         __dirname,
         'haven-aol/packages/typescript/src/index.ts'
