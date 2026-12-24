@@ -27,6 +27,9 @@ interface VideoPlayerControlsProps {
   /** When set, playback position resumes from this key (paired with the
    * stored duration so progressive-stream partial files don't mis-seek). */
   resumeKey?: string
+  /** Receives the mounted <video> element (null on unmount) so the
+   * shared streaming player can restart decryption on unbuffered seeks. */
+  onVideoElement?: (el: HTMLVideoElement | null) => void
 }
 
 // Helper function to detect touch devices
@@ -35,8 +38,14 @@ function isTouchDevice(): boolean {
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0
 }
 
-export function VideoPlayerControls({ src, title, poster, resumeKey }: VideoPlayerControlsProps) {
+export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElement }: VideoPlayerControlsProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+
+  // Hand the element to the streaming player once mounted.
+  useEffect(() => {
+    onVideoElement?.(videoRef.current)
+    return () => onVideoElement?.(null)
+  }, [onVideoElement])
   const lastPosSaveRef = useRef(0)
 
   const savePosition = useCallback((force = false) => {

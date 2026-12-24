@@ -26,7 +26,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useWalletClient } from 'wagmi'
 import { useServiceWorker } from './useServiceWorker'
-import { useProgressivePlayback } from './useProgressivePlayback'
 import { hasVideo, putVideo, deleteVideo, getVideoUrl } from '@/lib/video-cache'
 import { requirePieceCid } from '@/lib/download-cid'
 import { requestPersistentStorageSilent, isPersisted } from '@/lib/storage-persistence'
@@ -40,7 +39,11 @@ import { prepareEncryptedContentInputs } from '@/lib/encrypted-playback-prepare'
 import { isPlaybackCancellation, toPlaybackLoadError } from '@/lib/playback-errors'
 import type { WalletClientLike } from '@/lib/haven-aol'
 import { concatenateChunks, openSealed, sealedSize } from 'haven-aol/stream'
-import type { FeeDecryptProgress } from '@/lib/blob-decrypt'
+import {
+  createStreamingPlayback,
+  type MediaElementLike,
+  type StreamingPlayback,
+} from 'haven-aol/stream-player'
 import { createBufferLifecycle } from '@/lib/buffer-lifecycle'
 import type { Video } from '@/types'
 
@@ -96,6 +99,12 @@ export interface UseVideoCacheReturn {
   /** Whether the video can be downloaded (fully cached) */
   canDownload: boolean
 
+  /**
+   * Bind the mounted <video> element to the shared streaming player so
+   * an unbuffered seek can restart in-page decryption at the playhead.
+   */
+  bindMediaElement: (el: HTMLVideoElement | null) => void
+
   /** Retry loading */
   retry: () => void
 
@@ -147,7 +156,6 @@ const FETCH_PROGRESS_END = 58
 export function useVideoCache(video: Video | null): UseVideoCacheReturn {
   useServiceWorker()
   const { data: walletClient } = useWalletClient()
-  const progressive = useProgressivePlayback()
 
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
   const [isCached, setIsCached] = useState(false)
@@ -166,15 +174,22 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
 
   // Refs for callbacks — breaks the dependency chain that causes infinite loops
   const walletClientRef = useRef(walletClient)
-  const progressiveRef = useRef(progressive)
+  const streamRef = useRef<StreamingPlayback | null>(null)
+  const mediaElementRef = useRef<HTMLVideoElement | null>(null)
 
   useEffect(() => {
     walletClientRef.current = walletClient
   }, [walletClient])
 
-  useEffect(() => {
-    progressiveRef.current = progressive
-  }, [progressive])
+  const bindMediaElement = useCallback((el: HTMLVideoElement | null) => {
+    mediaElementRef.current = el
+    if (el) streamRef.current?.bindMedia(el as unknown as MediaElementLike)
+  }, [])
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.stop()
+    streamRef.current = null
+  }, [])
 
   // Guard against re-entry
   const isLoadingRef = useRef(false)
@@ -212,8 +227,8 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
       abortControllerRef.current = new AbortController()
       const signal = abortControllerRef.current.signal
 
-      // Reset progressive playback for new video
-      progressiveRef.current.reset()
+      // Reset streaming playback for new video
+      stopStream()
 
       setIsLoading(true)
       setIsStreaming(false)
@@ -331,65 +346,67 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
 
         if (signal.aborted) throw new Error('Loading cancelled')
 
-        // Step 5: Initialize progressive playback (mount <video> before sourceopen)
+        // Step 5: True-streaming playback through the shared player.
+        // Sealed bytes are range-decrypted in this page and fed to a
+        // MediaSource SourceBuffer by haven-aol/stream-player; the
+        // <video> mounts from the URL onUrl hands back, which fires
+        // sourceopen and starts the pump. No plaintext server exists.
         const mimeType = videoToLoad.contentMimeType || 'video/mp4'
-
-        await progressiveRef.current.initialize(mimeType, (playbackUrl) => {
-          if (isMountedRef.current) {
-            setVideoUrl(playbackUrl)
-            setIsStreaming(true)
-          }
-        })
-
-        if (signal.aborted) throw new Error('Loading cancelled')
-
-        // Step 6: Start progressive decryption → MediaSource feeding
         updateStage('streaming')
 
         // Open the sealed object through the shared stream module:
         // the FEE chunk size gives the estimated chunk count.
         const sealed = await openSealed(encryptedData, { kek: aesKey }, signal)
-        const estimatedChunks = Math.max(1, Math.ceil((await sealedSize(sealed)) / sealed.chunkSize))
+        const totalPlaintextSize = await sealedSize(sealed)
+        const estimatedChunks = Math.max(1, Math.ceil(totalPlaintextSize / sealed.chunkSize))
         if (isMountedRef.current) {
           setTotalChunks(estimatedChunks)
         }
 
-        // Decrypt and feed chunks progressively
+        // Collect the plaintext for the background cache write, but
+        // only while chunks arrive strictly in order: an unbuffered
+        // seek restarts decryption at the playhead, and a re-delivered
+        // chunk must not corrupt the cached copy.
         const allChunks: Uint8Array[] = []
-        let totalPlaintextSize = 0
-        let chunkCount = 0
+        let collectedBytes = 0
+        let cacheIntact = true
 
-        const onProgress: FeeDecryptProgress = (chunkIdx, totalEst) => {
-          if (isMountedRef.current) {
-            setChunksDecrypted(chunkIdx + 1)
-            setTotalChunks(totalEst)
-            // Map chunk progress to 58-95% range
-            const pct = Math.min(
-              95,
-              PROGRESS_WEIGHTS.streaming +
-                Math.round(((chunkIdx + 1) / totalEst) * (95 - PROGRESS_WEIGHTS.streaming))
-            )
-            setProgress(pct)
-          }
+        const playback = createStreamingPlayback(sealed, {
+          mimeType,
+          signal,
+          onUrl: (playbackUrl) => {
+            if (isMountedRef.current) {
+              setVideoUrl(playbackUrl)
+              setIsStreaming(true)
+            }
+          },
+          onChunk: (chunk, plaintextOffset) => {
+            if (!cacheIntact) return
+            if (plaintextOffset !== collectedBytes) {
+              cacheIntact = false
+              allChunks.length = 0
+              return
+            }
+            allChunks.push(chunk)
+            collectedBytes += chunk.byteLength
+            if (isMountedRef.current) {
+              const chunkIdx = Math.floor(plaintextOffset / sealed.chunkSize)
+              setChunksDecrypted(chunkIdx + 1)
+              const pct = Math.min(
+                95,
+                PROGRESS_WEIGHTS.streaming +
+                  Math.round((collectedBytes / totalPlaintextSize) * (95 - PROGRESS_WEIGHTS.streaming))
+              )
+              setProgress(pct)
+            }
+          },
+        })
+        streamRef.current = playback
+        if (mediaElementRef.current) {
+          playback.bindMedia(mediaElementRef.current as unknown as MediaElementLike)
         }
 
-        for await (const chunk of sealed.chunks({ signal, onProgress })) {
-          if (signal.aborted) throw new Error('Loading cancelled')
-
-          // Feed to progressive playback (MediaSource SourceBuffer)
-          const isLast = chunkCount + 1 >= estimatedChunks ||
-            // More accurate: check if we've consumed all data
-            false // Will be corrected by the stream ending
-
-          allChunks.push(chunk)
-          totalPlaintextSize += chunk.byteLength
-          chunkCount++
-
-          await progressiveRef.current.appendChunk(chunk, false)
-        }
-
-        // Signal end of stream to MediaSource
-        await progressiveRef.current.appendChunk(new Uint8Array(0), true)
+        await playback.done
 
         if (signal.aborted) throw new Error('Loading cancelled')
 
@@ -400,9 +417,13 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
           setIsStreaming(false)
         }
 
-        // Concatenate all chunks and write to Cache API
-        const fullPlaintext = concatenateChunks(allChunks, totalPlaintextSize)
-        await putVideo(videoToLoad.id, fullPlaintext, mimeType)
+        // Concatenate all chunks and write to Cache API. Skipped when
+        // a seek restart broke the in-order collection: the next visit
+        // streams again rather than caching a corrupt copy.
+        if (cacheIntact && collectedBytes === totalPlaintextSize) {
+          const fullPlaintext = concatenateChunks(allChunks, totalPlaintextSize)
+          await putVideo(videoToLoad.id, fullPlaintext, mimeType)
+        }
 
         // Release buffers
         lifecycle.release('encrypted')
@@ -418,12 +439,16 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
         const persisted = await isPersisted()
         if (!persisted) requestPersistentStorageSilent().catch(() => {})
 
-        // Step 8: Done — switch to cache URL for future stability
+        // Step 8: Done — switch to cache URL for future stability,
+        // but only when the cache write actually happened; otherwise
+        // keep the streaming player's URL so playback doesn't break.
         if (isMountedRef.current) {
-          // Switch to cache URL (service worker serves from Cache API)
-          setVideoUrl(getVideoUrl(videoToLoad.id))
-          setIsCached(true)
-          setCanDownload(true)
+          if (cacheIntact && collectedBytes === totalPlaintextSize) {
+            // Switch to cache URL (service worker serves from Cache API)
+            setVideoUrl(getVideoUrl(videoToLoad.id))
+            setIsCached(true)
+            setCanDownload(true)
+          }
           updateStage('ready')
         }
       } catch (err) {
@@ -445,7 +470,7 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
         }
       }
     },
-    [updateStage]
+    [updateStage, stopStream]
   )
 
   /**
@@ -453,10 +478,10 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
    */
   const retry = useCallback(() => {
     if (video) {
-      progressive.reset()
+      stopStream()
       loadVideo(video)
     }
-  }, [video, loadVideo, progressive])
+  }, [video, loadVideo, stopStream])
 
   /**
    * Evict this video from cache.
@@ -491,7 +516,7 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
       loadVideo(video)
     } else {
       // Reset state when video is null
-      progressive.reset()
+      stopStream()
       setVideoUrl(null)
       setIsCached(false)
       setCanDownload(false)
@@ -520,6 +545,7 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
     totalChunks,
     error,
     canDownload,
+    bindMediaElement,
     retry,
     evict,
   }

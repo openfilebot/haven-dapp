@@ -79,6 +79,7 @@ export function VideoPlayer({ videoId }: VideoPlayerProps) {
     totalChunks,
     error,
     canDownload,
+    bindMediaElement,
     retry,
     evict,
   } = useVideoCache(video ?? null)
@@ -252,6 +253,7 @@ export function VideoPlayer({ videoId }: VideoPlayerProps) {
         {showPlayer && (
           <VideoPlayerControls
             src={videoUrl}
+            onVideoElement={bindMediaElement}
             title={video.title}
             poster={video.thumbnailUrl}
             resumeKey={video.id}

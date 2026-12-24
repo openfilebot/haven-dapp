@@ -25,6 +25,10 @@ export default {
         __dirname,
         'haven-aol/packages/typescript/src/stream.ts'
       ),
+      'haven-aol/stream-player': resolve(
+        __dirname,
+        'haven-aol/packages/typescript/src/stream-player.ts'
+      ),
       'haven-aol': resolve(
         __dirname,
         'haven-aol/packages/typescript/src/index.ts'
