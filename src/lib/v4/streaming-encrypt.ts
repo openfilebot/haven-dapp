@@ -2,8 +2,7 @@
  * V4 streaming encryption — browser port of haven-cli's
  * `encrypt_file_streaming()` (haven_cli/crypto/haven_aol_local.py).
  *
- * Produces the EXACT byte format the dapp's `chunked-decrypt.ts` already
- * plays back, so V4 chunks decrypt through the existing pipeline unchanged:
+ * Produces the haven-cli chunked byte format:
  *
  * ```
  * [12-byte base_iv]
@@ -13,17 +12,34 @@
  *
  * Per-subchunk IV derivation matches Python `_derive_chunk_iv()`: XOR the
  * big-endian u64 subchunk index into bytes [4..12] of the base IV. The
- * derivation helper is imported from `chunked-decrypt.ts` so both sides of
- * the format share one implementation.
+ * derivation helper lives in this module.
  *
  * @module lib/v4/streaming-encrypt
  */
 
 import { generateAESKey, generateIV } from '../crypto'
-import { deriveChunkIv, concatenateChunks } from '../chunked-decrypt'
+import { concatenateChunks } from '../fee-decrypt'
+
+/**
+ * Per-subchunk IV derivation (matches haven-cli `_derive_chunk_iv()`):
+ * XOR the big-endian u64 subchunk index into bytes [4..12] of the base IV.
+ * Kept with this encryptor now that the legacy decryptor is deleted.
+ */
+export function deriveChunkIv(baseIv: Uint8Array, chunkIndex: number): Uint8Array {
+  if (baseIv.length !== BASE_IV_SIZE) {
+    throw new Error(`Base IV must be ${BASE_IV_SIZE} bytes, got ${baseIv.length}`)
+  }
+  const perIv = new Uint8Array(baseIv)
+  const idxBytes = new Uint8Array(8)
+  new DataView(idxBytes.buffer).setBigUint64(0, BigInt(chunkIndex), false)
+  for (let i = 0; i < 8; i++) {
+    perIv[i + 4] ^= idxBytes[i]!
+  }
+  return perIv
+}
 
 // ============================================================================
-// Constants (must match chunked-decrypt.ts / haven_aol_local.py)
+// Constants (must match haven_aol_local.py)
 // ============================================================================
 
 /** Plaintext bytes per GCM record — same default as haven-cli (1 MiB). */
@@ -71,8 +87,7 @@ export interface HavenStreamEncryptResult {
  * Stream-encrypt a plaintext byte slice into haven-cli chunked format with a
  * freshly generated AES-256-GCM key and random 12-byte base IV.
  *
- * Records are written sequentially; each is independently verifiable by the
- * standard dapp decrypt path (`decryptChunkedFile` / progressive playback).
+ * Records are written sequentially; each is independently verifiable.
  */
 export async function havenStreamEncrypt(
   plaintext: Uint8Array,

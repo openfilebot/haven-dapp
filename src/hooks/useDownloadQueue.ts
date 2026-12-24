@@ -35,7 +35,8 @@ import { useWalletClient } from 'wagmi'
 import { batchDecryptContentKeys } from '@/lib/haven-aol/haven-aol-batch-decrypt'
 import { DEFAULT_PIECE_DOWNLOAD_TIMEOUT_MS, fetchPinnedContent } from '@/services/ipfsService'
 import { extractHavenEncryptedPayload } from '@/lib/encrypted-payload'
-import { decryptChunkedToCache } from '@/lib/chunked-decrypt'
+import { decryptToPlaintext } from '@/lib/blob-decrypt'
+import { putVideo } from '@/lib/video-cache'
 import { requirePieceCid } from '@/lib/download-cid'
 import type { WalletClientLike } from '@/lib/haven-aol'
 import type { Video } from '@/types'
@@ -187,18 +188,16 @@ export function useDownloadQueue(): UseDownloadQueueReturn {
 
           updateItem(video.id, { status: 'decrypting', progress: 50 })
 
-          // Decrypt chunked file and write directly to Cache API
+          // Decrypt the FEE envelope and write directly to Cache API
           const mimeType = video.contentMimeType || 'video/mp4'
-          await decryptChunkedToCache(encryptedData, keyEntry.key, video.id, mimeType, {
-            signal,
-            onProgress: (chunkIdx, totalEst) => {
-              if (totalEst > 0 && isMountedRef.current) {
-                // Map decrypt progress to 50-95% range
-                const pct = 50 + Math.round(((chunkIdx + 1) / totalEst) * 45)
-                updateItem(video.id, { progress: Math.min(95, pct) })
-              }
-            },
+          const plaintext = await decryptToPlaintext(encryptedData, keyEntry.key, signal, (chunkIdx, totalEst) => {
+            if (totalEst > 0 && isMountedRef.current) {
+              // Map decrypt progress to 50-95% range
+              const pct = 50 + Math.round(((chunkIdx + 1) / totalEst) * 45)
+              updateItem(video.id, { progress: Math.min(95, pct) })
+            }
           })
+          await putVideo(video.id, plaintext, mimeType)
 
           if (signal.aborted) break
 

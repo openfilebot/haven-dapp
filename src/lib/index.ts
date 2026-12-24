@@ -331,18 +331,13 @@ export {
   type BenchmarkOptions,
 } from './perf-benchmarks'
 
-// Chunked File Decryption (haven-cli streaming format)
+// FEE (FRC-0120) decryption — the only format the dapp opens
 export {
-  decryptChunkedStream,
-  decryptChunkedFile,
-  decryptChunkedToCache,
-  decryptChunkedProgressive,
-  deriveChunkIv,
-  parseChunkedFileHeader,
+  decryptFeeSealed,
+  decryptFeeSealedChunks,
+  parseFeeHeader,
   concatenateChunks,
-  isChunkedFormat,
-  estimateChunks,
-  type ChunkedDecryptProgress,
-  type ChunkedDecryptOptions,
-  type ChunkedFileHeader,
-} from './chunked-decrypt'
+  isFeeEnvelope,
+  type FeeDecryptProgress,
+  type FeeHeader,
+} from './fee-decrypt'

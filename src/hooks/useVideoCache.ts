@@ -39,8 +39,8 @@ import {
 import { prepareEncryptedContentInputs } from '@/lib/encrypted-playback-prepare'
 import { isPlaybackCancellation, toPlaybackLoadError } from '@/lib/playback-errors'
 import type { WalletClientLike } from '@/lib/haven-aol'
-import { decryptChunkedStream, parseChunkedFileHeader, concatenateChunks } from '@/lib/chunked-decrypt'
-import type { ChunkedDecryptProgress } from '@/lib/chunked-decrypt'
+import { decryptFeeSealedChunks, parseFeeHeader, concatenateChunks } from '@/lib/fee-decrypt'
+import type { FeeDecryptProgress } from '@/lib/fee-decrypt'
 import { createBufferLifecycle } from '@/lib/buffer-lifecycle'
 import type { Video } from '@/types'
 
@@ -346,8 +346,8 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
         // Step 6: Start progressive decryption → MediaSource feeding
         updateStage('streaming')
 
-        // Parse header to get estimated chunk count
-        const header = parseChunkedFileHeader(encryptedData)
+        // Parse the FEE header to get the estimated chunk count
+        const header = parseFeeHeader(encryptedData)
         if (isMountedRef.current) {
           setTotalChunks(header.estimatedChunks)
         }
@@ -357,7 +357,7 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
         let totalPlaintextSize = 0
         let chunkCount = 0
 
-        const onProgress: ChunkedDecryptProgress = (chunkIdx, totalEst) => {
+        const onProgress: FeeDecryptProgress = (chunkIdx, totalEst) => {
           if (isMountedRef.current) {
             setChunksDecrypted(chunkIdx + 1)
             setTotalChunks(totalEst)
@@ -371,7 +371,7 @@ export function useVideoCache(video: Video | null): UseVideoCacheReturn {
           }
         }
 
-        for await (const chunk of decryptChunkedStream(encryptedData, aesKey, { signal, onProgress })) {
+        for await (const chunk of decryptFeeSealedChunks(encryptedData, aesKey, { signal, onProgress })) {
           if (signal.aborted) throw new Error('Loading cancelled')
 
           // Feed to progressive playback (MediaSource SourceBuffer)

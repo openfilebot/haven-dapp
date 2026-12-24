@@ -28,7 +28,7 @@ import { toPlaybackLoadError } from '@/lib/playback-errors'
 import type { WalletClientLike } from '@/lib/haven-aol'
 import { requirePieceCid } from '@/lib/download-cid'
 import { decryptToPlaintext } from '@/lib/blob-decrypt'
-import type { ChunkedDecryptProgress } from '@/lib/chunked-decrypt'
+import type { FeeDecryptProgress } from '@/lib/fee-decrypt'
 import type { Video } from '@/types'
 
 // ============================================================================
@@ -311,7 +311,7 @@ export function useVideoDownload(): UseVideoDownloadReturn {
       // Step 3: Chunked AES decryption
       updateStage('decrypting-file')
 
-      const onChunkProgress: ChunkedDecryptProgress = (chunkIdx, totalEst) => {
+      const onChunkProgress: FeeDecryptProgress = (chunkIdx, totalEst) => {
         if (isMountedRef.current && totalEst > 0) {
           const pct = Math.min(
             95,

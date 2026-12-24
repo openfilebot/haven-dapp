@@ -27,7 +27,7 @@
  * - Fallback: Any browser without MSE gets full-file blob URL
  *
  * @module hooks/useProgressivePlayback
- * @see ../lib/chunked-decrypt.ts - Produces the chunks this hook consumes
+ * @see ../lib/fee-decrypt.ts - Produces the chunks this hook consumes
  */
 
 'use client'
@@ -197,7 +197,7 @@ function normalizeMimeType(mimeType: string): string {
  *     async function run() {
  *       await progressive.initialize(mimeType)
  *
- *       for await (const chunk of decryptChunkedStream(encryptedData, aesKey)) {
+ *       for await (const chunk of decryptFeeSealedChunks(encryptedData, aesKey)) {
  *         await progressive.appendChunk(chunk, false)
  *       }
  *       // Signal end

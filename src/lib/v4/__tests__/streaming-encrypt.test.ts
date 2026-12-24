@@ -1,22 +1,43 @@
 /**
  * V4 streaming-encrypt tests.
  *
- * The critical property: output must decrypt through the EXISTING dapp
- * pipeline (`decryptChunkedFile`), which is byte-compatible with
- * haven-cli's `encrypt_file_streaming`. A roundtrip here proves the web
- * uploader produces content the current reader can play — no canister,
- * CLI, or decrypt-side changes required.
+ * The legacy dapp decryptor is deleted (FEE is the only reader), so the
+ * roundtrip below verifies this encryptor's byte format with a
+ * test-local WebCrypto reader. Production code has no legacy decrypt
+ * path; this verifier exists only to pin the encryptor's output shape.
  *
  * @module lib/v4/__tests__/streaming-encrypt
  */
 
 import { describe, it, expect } from 'vitest'
-import { deriveChunkIv, decryptChunkedFile, parseChunkedFileHeader } from '../../chunked-decrypt'
 import {
   HAVEN_PLAINTEXT_CHUNK_SIZE,
+  deriveChunkIv,
   havenStreamEncrypt,
   zeroAesKey,
 } from '../streaming-encrypt'
+
+/** Test-local reader for the haven-cli chunked format this encryptor emits. */
+async function decryptStreamedForTest(encrypted: Uint8Array, aesKey: Uint8Array): Promise<Uint8Array> {
+  const baseIv = encrypted.subarray(0, 12)
+  const key = await crypto.subtle.importKey('raw', aesKey as BufferSource, 'AES-GCM', false, ['decrypt'])
+  const parts: Uint8Array[] = []
+  let offset = 12
+  while (offset < encrypted.length) {
+    const view = new DataView(encrypted.buffer, encrypted.byteOffset + offset, 8)
+    const index = view.getUint32(0, true)
+    const length = view.getUint32(4, true)
+    const plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: deriveChunkIv(baseIv, index) as BufferSource, tagLength: 128 },
+      key, encrypted.subarray(offset + 8, offset + 8 + length) as BufferSource))
+    parts.push(plain)
+    offset += 8 + length
+  }
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out
+}
 import { sha256 } from '../../crypto'
 
 // Deterministic pseudorandom filler (fast, reproducible).
@@ -66,11 +87,6 @@ describe('havenStreamEncrypt format', () => {
     expect(aesKey).toHaveLength(32)
     expect(recordCount).toBe(2)
 
-    // Header parses as a chunked file with 2 estimated records
-    const header = parseChunkedFileHeader(encrypted)
-    expect(header.dataOffset).toBe(12)
-    expect(header.estimatedChunks).toBe(2)
-
     // First record header: idx=0, len = 1MiB + GCM tag (16B)
     const view = new DataView(encrypted.buffer, encrypted.byteOffset + 12, 8)
     expect(view.getUint32(0, true)).toBe(0)
@@ -100,7 +116,7 @@ describe('havenStreamEncrypt format', () => {
   })
 })
 
-describe('havenStreamEncrypt ↔ decryptChunkedFile roundtrip', () => {
+describe('havenStreamEncrypt roundtrip (test-local reader)', () => {
   it.each([
     ['empty-ish', 1],
     ['sub-chunk', 1024],
@@ -110,7 +126,7 @@ describe('havenStreamEncrypt ↔ decryptChunkedFile roundtrip', () => {
     const plaintext = fillBytes(size, 42)
     const { encrypted, aesKey } = await havenStreamEncrypt(plaintext)
 
-    const decrypted = await decryptChunkedFile(encrypted, aesKey)
+    const decrypted = await decryptStreamedForTest(encrypted, aesKey)
     // Buffer.equals — O(n); vitest's toEqual on multi-MB buffers is quadratic.
     expect(Buffer.from(decrypted).equals(Buffer.from(plaintext))).toBe(true)
 
@@ -128,7 +144,7 @@ describe('havenStreamEncrypt ↔ decryptChunkedFile roundtrip', () => {
     const exported = await crypto.subtle.exportKey('raw', raw)
     const wrong = new Uint8Array(exported)
 
-    await expect(decryptChunkedFile(encrypted, wrong)).rejects.toThrow()
+    await expect(decryptStreamedForTest(encrypted, wrong)).rejects.toThrow()
 
     zeroAesKey(aesKey)
   })

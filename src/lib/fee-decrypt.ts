@@ -4,9 +4,9 @@
  * openfilebot seals exclusively as FEE COSE_Encrypt (Tag 96) envelopes
  * (`0xd8 0x60`): a fresh per-file CEK wrapped with A256KW under the KEK
  * recovered through the Haven-AOL gate, then chunked AES-256-GCM STREAM
- * (alg -65793, 256 KiB chunks). The legacy haven-cli chunked format and
- * the single-blob layout stay in their own modules; this module is the
- * one FEE reader, wired into `decryptToPlaintext` in `./blob-decrypt`.
+ * (alg -65793, 256 KiB chunks). This module is the dapp's only decryptor:
+ * there are no legacy formats and no backwards compatibility, so anything
+ * that is not a FEE envelope fails loudly here.
  *
  * Wire details are reproduced from `filecoin-encryption-envelope` (the
  * library openfilebot seals with): per-chunk nonce is
@@ -96,13 +96,25 @@ function chunkNonce(baseNonce: Uint8Array, index: number, isLast: boolean): Uint
   return nonce
 }
 
-/**
- * Decrypt a FEE scheme 2 envelope with the gate-recovered KEK (raw bytes,
- * as returned by `decryptAnyContentKey`). openfilebot seals carry exactly
- * one A256KW recipient, which is the one unwrapped here.
- */
-export async function decryptFeeSealed(sealed: Uint8Array, kek: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
-  if (signal?.aborted) throw new Error('Decryption cancelled')
+export type FeeDecryptProgress = (chunkIndex: number, totalChunks: number) => void
+
+export interface FeeHeader {
+  chunkSize: number
+  plaintextLength?: number
+  estimatedChunks: number
+  envelopeLength: number
+}
+
+interface ParsedFee {
+  cekKey: CryptoKey
+  baseNonce: Uint8Array
+  chunkSize: number
+  plaintextLength?: number
+  ciphertext: Uint8Array
+  aad: Uint8Array
+}
+
+async function parseFee(sealed: Uint8Array, kek: Uint8Array): Promise<ParsedFee & { envelopeLength: number }> {
   if (kek.length !== 32) throw new Error(`fee: KEK must be 32 bytes, got ${kek.length}`)
   const subtle = globalThis.crypto.subtle
   const { value: tagged, offset: envelopeLength } = cborDecodeFirst(sealed, 0)
@@ -133,28 +145,89 @@ export async function decryptFeeSealed(sealed: Uint8Array, kek: Uint8Array, sign
   const kekKey = await subtle.importKey('raw', kek as BufferSource, 'AES-KW', false, ['unwrapKey'])
   const cekKey = await subtle.unwrapKey('raw', recipient[2] as BufferSource, kekKey, 'AES-KW', { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
 
-  const ciphertext = sealed.subarray(envelopeLength)
-  const aad = encStructureAad(protectedBytes)
-  const chunkCipherSize = chunkSize + TAG_SIZE
-  const chunkCount = plaintextLength !== undefined
+  return {
+    cekKey, baseNonce, chunkSize, plaintextLength,
+    ciphertext: sealed.subarray(envelopeLength),
+    aad: encStructureAad(protectedBytes), envelopeLength,
+  }
+}
+
+function feeChunkCount(parsed: ParsedFee): number {
+  const chunkCipherSize = parsed.chunkSize + TAG_SIZE
+  return parsed.plaintextLength !== undefined
+    ? Math.max(1, Math.ceil(parsed.plaintextLength / parsed.chunkSize))
+    : Math.max(1, Math.ceil(parsed.ciphertext.length / chunkCipherSize))
+}
+
+/** Header facts without unwrapping: chunk size, declared length, chunk estimate. */
+export function parseFeeHeader(sealed: Uint8Array): FeeHeader {
+  const { value: tagged, offset: envelopeLength } = cborDecodeFirst(sealed, 0)
+  const envelope = tagged as { tag?: number; value?: unknown }
+  if (!envelope || envelope.tag !== 96 || !Array.isArray(envelope.value)) {
+    throw new Error('fee: not a COSE_Encrypt (Tag 96) envelope')
+  }
+  const [protectedBytes] = envelope.value as [Uint8Array]
+  const { value: protectedHeader } = cborDecodeFirst(protectedBytes, 0)
+  if (!(protectedHeader instanceof Map)) throw new Error('fee: protected header is not a map')
+  const chunkSize = protectedHeader.get(HEADER_CHUNK_SIZE) as number
+  const plaintextLength = protectedHeader.get(HEADER_PLAINTEXT_LENGTH) as number | undefined
+  if (!Number.isInteger(chunkSize) || chunkSize <= 0) throw new Error('fee: bad chunk size')
+  const estimatedChunks = plaintextLength !== undefined
     ? Math.max(1, Math.ceil(plaintextLength / chunkSize))
-    : Math.max(1, Math.ceil(ciphertext.length / chunkCipherSize))
-  const parts: Uint8Array[] = []
+    : Math.max(1, Math.ceil((sealed.length - envelopeLength) / (chunkSize + TAG_SIZE)))
+  return { chunkSize, plaintextLength, estimatedChunks, envelopeLength }
+}
+
+/**
+ * Decrypt a FEE scheme 2 envelope chunk by chunk with the gate-recovered
+ * KEK (raw bytes, as returned by `decryptAnyContentKey`). openfilebot
+ * seals carry exactly one A256KW recipient, which is the one unwrapped
+ * here. Each chunk is yielded only after its GCM tag verifies.
+ */
+export async function* decryptFeeSealedChunks(
+  sealed: Uint8Array,
+  kek: Uint8Array,
+  options: { signal?: AbortSignal; onProgress?: FeeDecryptProgress } = {},
+): AsyncGenerator<Uint8Array> {
+  const { signal, onProgress } = options
+  if (signal?.aborted) throw new Error('Decryption cancelled')
+  const parsed = await parseFee(sealed, kek)
+  const chunkCount = feeChunkCount(parsed)
+  const chunkCipherSize = parsed.chunkSize + TAG_SIZE
   let total = 0
   for (let i = 0; i < chunkCount; i++) {
     if (signal?.aborted) throw new Error('Decryption cancelled')
     const start = i * chunkCipherSize
-    const end = i === chunkCount - 1 ? ciphertext.length : start + chunkCipherSize
-    const plain = new Uint8Array(await subtle.decrypt(
-      { name: 'AES-GCM', iv: chunkNonce(baseNonce, i, i === chunkCount - 1) as BufferSource, additionalData: aad as BufferSource, tagLength: TAG_SIZE * 8 },
-      cekKey, ciphertext.subarray(start, end) as BufferSource))
-    parts.push(plain); total += plain.length
+    const end = i === chunkCount - 1 ? parsed.ciphertext.length : start + chunkCipherSize
+    const plain = new Uint8Array(await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: chunkNonce(parsed.baseNonce, i, i === chunkCount - 1) as BufferSource, additionalData: parsed.aad as BufferSource, tagLength: TAG_SIZE * 8 },
+      parsed.cekKey, parsed.ciphertext.subarray(start, end) as BufferSource))
+    total += plain.length
+    onProgress?.(i, chunkCount)
+    yield plain
   }
-  if (plaintextLength !== undefined && total !== plaintextLength) {
+  if (parsed.plaintextLength !== undefined && total !== parsed.plaintextLength) {
     throw new Error('fee: plaintext length mismatch (truncated?)')
   }
-  const out = new Uint8Array(total)
+}
+
+/** Concatenate chunks into one buffer. */
+export function concatenateChunks(chunks: Uint8Array[], totalSize?: number): Uint8Array {
+  const size = totalSize ?? chunks.reduce((acc, c) => acc + c.byteLength, 0)
+  const out = new Uint8Array(size)
   let at = 0
-  for (const part of parts) { out.set(part, at); at += part.length }
+  for (const chunk of chunks) { out.set(chunk, at); at += chunk.byteLength }
   return out
+}
+
+/** Decrypt a whole FEE envelope to plaintext. The only decrypt path in the dapp. */
+export async function decryptFeeSealed(
+  sealed: Uint8Array,
+  kek: Uint8Array,
+  signal?: AbortSignal,
+  onProgress?: FeeDecryptProgress,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = []
+  for await (const chunk of decryptFeeSealedChunks(sealed, kek, { signal, onProgress })) chunks.push(chunk)
+  return concatenateChunks(chunks)
 }
