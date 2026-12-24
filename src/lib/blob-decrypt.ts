@@ -17,6 +17,7 @@ import {
   isChunkedFormat,
   type ChunkedDecryptProgress,
 } from './chunked-decrypt'
+import { decryptFeeSealed, isFeeEnvelope } from './fee-decrypt'
 
 /**
  * Decrypt one single-blob seal with an already-unwrapped AES key. Thin
@@ -43,6 +44,9 @@ export async function decryptToPlaintext(
   signal?: AbortSignal,
   onChunkProgress?: ChunkedDecryptProgress,
 ): Promise<Uint8Array> {
+  if (isFeeEnvelope(encryptedData)) {
+    return decryptFeeSealed(encryptedData, aesKey, signal)
+  }
   if (isChunkedFormat(encryptedData)) {
     const chunks: Uint8Array[] = []
     for await (const chunk of decryptChunkedStream(encryptedData, aesKey, { signal, onProgress: onChunkProgress })) {

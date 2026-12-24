@@ -10,6 +10,7 @@
 
 import { CarReader } from '@ipld/car'
 import { reassembleUnixfsFileFromCar } from './unixfs-car'
+import { isFeeEnvelope } from './fee-decrypt'
 
 const BASE_IV_SIZE = 12
 const CHUNK_HEADER_SIZE = 8
@@ -134,6 +135,13 @@ async function extractFromCarBlocks(carBytes: Uint8Array): Promise<Uint8Array | 
       if (!bytes || bytes.length < BASE_IV_SIZE + CHUNK_HEADER_SIZE + GCM_TAG_MIN) {
         continue
       }
+      if (isFeeEnvelope(bytes)) {
+        // openfilebot single-block CAR: the raw leaf block is the FEE envelope.
+        if (best == null || bytes.length > best.length) {
+          best = bytes
+        }
+        continue
+      }
       if (looksLikeHavenChunkedEncryptStrict(bytes, 0)) {
         if (best == null || bytes.length > best.length) {
           best = bytes
@@ -159,6 +167,10 @@ export async function extractHavenEncryptedPayload(
     )
   }
 
+  if (isFeeEnvelope(downloaded)) {
+    return downloaded
+  }
+
   if (looksLikeHavenChunkedEncryptStrict(downloaded, 0)) {
     return downloaded
   }
@@ -170,7 +182,7 @@ export async function extractHavenEncryptedPayload(
 
   try {
     const reassembled = await reassembleUnixfsFileFromCar(downloaded)
-    if (looksLikeHavenChunkedEncryptStrict(reassembled, 0)) {
+    if (isFeeEnvelope(reassembled) || looksLikeHavenChunkedEncryptStrict(reassembled, 0)) {
       return reassembled
     }
   } catch {
