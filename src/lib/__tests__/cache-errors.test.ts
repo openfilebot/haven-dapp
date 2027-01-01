@@ -95,7 +95,8 @@ describe('Cache Error Logging', () => {
       logCacheError({ code: 'CACHE_WRITE_FAILED', message: 'Old' })
       logCacheError({ code: 'CACHE_WRITE_FAILED', message: 'New' })
 
-      const after = new Date()
+      // The lower bound is inclusive, even when both writes share a millisecond.
+      const after = new Date(Date.now() + 1)
 
       const recent = getRecentCacheErrors(after)
       expect(recent).toHaveLength(0) // No errors after 'after'

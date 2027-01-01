@@ -1,3 +1,4 @@
+import { it, vi } from 'vitest'
 /**
  * Mock Origin Private File System (OPFS) for unit testing
  * 
@@ -113,7 +114,7 @@ class MockWritableStream {
 export class MockDirectoryHandle implements FileSystemDirectoryHandle {
   readonly kind = 'directory' as const
   name: string
-  private entries = new Map<string, MockFileHandle | MockDirectoryHandle>()
+  private children = new Map<string, MockFileHandle | MockDirectoryHandle>()
 
   constructor(name: string) {
     this.name = name
@@ -123,7 +124,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Get a file handle, optionally creating it.
    */
   async getFileHandle(name: string, options?: { create?: boolean }): Promise<MockFileHandle> {
-    const existing = this.entries.get(name)
+    const existing = this.children.get(name)
     if (existing) {
       if (existing.kind !== 'file') {
         throw new DOMException('Not a file', 'TypeMismatchError')
@@ -133,7 +134,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
     
     if (options?.create) {
       const newHandle = new MockFileHandle(name)
-      this.entries.set(name, newHandle)
+      this.children.set(name, newHandle)
       return newHandle
     }
     
@@ -144,7 +145,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Get a directory handle, optionally creating it.
    */
   async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<MockDirectoryHandle> {
-    const existing = this.entries.get(name)
+    const existing = this.children.get(name)
     if (existing) {
       if (existing.kind !== 'directory') {
         throw new DOMException('Not a directory', 'TypeMismatchError')
@@ -154,7 +155,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
     
     if (options?.create) {
       const newHandle = new MockDirectoryHandle(name)
-      this.entries.set(name, newHandle)
+      this.children.set(name, newHandle)
       return newHandle
     }
     
@@ -165,7 +166,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Remove an entry.
    */
   async removeEntry(name: string, options?: { recursive?: boolean }): Promise<void> {
-    const entry = this.entries.get(name)
+    const entry = this.children.get(name)
     if (!entry) {
       throw new DOMException(`Entry not found: ${name}`, 'NotFoundError')
     }
@@ -178,14 +179,14 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
       }
     }
     
-    this.entries.delete(name)
+    this.children.delete(name)
   }
 
   /**
    * Iterate over entries.
    */
   async *entries(): AsyncIterableIterator<[string, MockFileHandle | MockDirectoryHandle]> {
-    for (const [name, handle] of this.entries) {
+    for (const [name, handle] of this.children) {
       yield [name, handle]
     }
   }
@@ -194,7 +195,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Iterate over keys (entry names).
    */
   async *keys(): AsyncIterableIterator<string> {
-    for (const name of this.entries.keys()) {
+    for (const name of this.children.keys()) {
       yield name
     }
   }
@@ -203,7 +204,7 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Iterate over values (handles).
    */
   async *values(): AsyncIterableIterator<MockFileHandle | MockDirectoryHandle> {
-    for (const handle of this.entries.values()) {
+    for (const handle of this.children.values()) {
       yield handle
     }
   }
@@ -212,14 +213,14 @@ export class MockDirectoryHandle implements FileSystemDirectoryHandle {
    * Check if directory has any entries.
    */
   _hasEntries(): boolean {
-    return this.entries.size > 0
+    return this.children.size > 0
   }
 
   /**
    * Get all entry names.
    */
   _getEntryNames(): string[] {
-    return Array.from(this.entries.keys())
+    return Array.from(this.children.keys())
   }
 
   // Make entries iterable
@@ -257,7 +258,7 @@ const mockOpfsRoot = new MockDirectoryHandle('root')
 export function setupOpfsMock(): MockDirectoryHandle {
   // Clear existing entries
   for (const name of mockOpfsRoot._getEntryNames()) {
-    mockOpfsRoot['entries'].delete(name)
+    mockOpfsRoot['children'].delete(name)
   }
 
   // Mock navigator.storage.getDirectory
@@ -266,7 +267,7 @@ export function setupOpfsMock(): MockDirectoryHandle {
       ...(global as any).navigator,
       storage: {
         ...(global as any).navigator?.storage,
-        getDirectory: jest.fn().mockResolvedValue(mockOpfsRoot),
+        getDirectory: vi.fn().mockResolvedValue(mockOpfsRoot),
       },
     },
     writable: true,
@@ -283,7 +284,7 @@ export function setupOpfsMock(): MockDirectoryHandle {
 export function resetOpfsMock(): MockDirectoryHandle {
   // Clear all entries from root
   for (const name of mockOpfsRoot._getEntryNames()) {
-    ;(mockOpfsRoot as any).entries.delete(name)
+    ;(mockOpfsRoot as any).children.delete(name)
   }
   return mockOpfsRoot
 }

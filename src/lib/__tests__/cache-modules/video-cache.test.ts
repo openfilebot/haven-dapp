@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 /**
  * Unit tests for video-cache.ts
  * 
@@ -122,8 +123,8 @@ describe('video-cache', () => {
       // Verify it's a valid ISO date string
       const cachedDate = new Date(cachedAt!)
       expect(cachedDate.toISOString()).toBe(cachedAt)
-      expect(cachedAt).toBeGreaterThanOrEqual(beforePut)
-      expect(cachedAt).toBeLessThanOrEqual(afterPut)
+      expect(cachedDate.getTime()).toBeGreaterThanOrEqual(Date.parse(beforePut))
+      expect(cachedDate.getTime()).toBeLessThanOrEqual(Date.parse(afterPut))
     })
 
     it('sets X-Haven-Size header matching data size', async () => {

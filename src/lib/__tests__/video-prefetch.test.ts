@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 /**
  * Tests for video-prefetch service
  */
@@ -16,19 +17,19 @@ import {
 } from '../video-prefetch'
 
 // Mock dependencies
-jest.mock('../video-cache', () => ({
-  hasVideo: jest.fn().mockResolvedValue(false),
-  putVideo: jest.fn().mockResolvedValue(undefined),
-  getCacheStorageEstimate: jest.fn().mockResolvedValue({ usage: 100, quota: 1000, percent: 10 }),
+vi.mock('../video-cache', () => ({
+  hasVideo: vi.fn().mockResolvedValue(false),
+  putVideo: vi.fn().mockResolvedValue(undefined),
+  getCacheStorageEstimate: vi.fn().mockResolvedValue({ usage: 100, quota: 1000, percent: 10 }),
 }))
 
-jest.mock('../aes-key-cache', () => ({
-  hasCachedKey: jest.fn().mockReturnValue(false),
-  getCachedKey: jest.fn(),
+vi.mock('../aes-key-cache', () => ({
+  hasCachedKey: vi.fn().mockReturnValue(false),
+  getCachedKey: vi.fn(),
 }))
 
-jest.mock('@/services/ipfsService', () => ({
-  fetchPinnedContent: jest.fn().mockResolvedValue({ data: new Uint8Array([1, 2, 3]), size: 3, gateway: 'test' }),
+vi.mock('@/services/ipfsService', () => ({
+  fetchPinnedContent: vi.fn().mockResolvedValue({ data: new Uint8Array([1, 2, 3]), size: 3, gateway: 'test' }),
 }))
 
 describe('video-prefetch', () => {

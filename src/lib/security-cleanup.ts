@@ -14,7 +14,7 @@
  * @module lib/security-cleanup
  */
 
-import { clearAllKeys } from './aes-key-cache'
+import { clearAllKeys, getCachedKeyCount } from './aes-key-cache'
 import { clearAllVideos } from './video-cache'
 import { clearAllStaging } from './opfs'
 import { clearNonce } from './haven-aol/haven-aol-nonce'
@@ -324,6 +324,5 @@ export async function onSecurityClear(): Promise<SecurityClearResult> {
  * @returns True if any session or key is cached
  */
 export function hasCachedAuthData(): boolean {
-  const { getCachedKeyCount } = require('./aes-key-cache')
   return getCachedKeyCount() > 0
 }

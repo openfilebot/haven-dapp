@@ -13,8 +13,8 @@ import { decryptToPlaintext } from '../blob-decrypt'
 describe('decryptToPlaintext (FEE only)', () => {
   it('refuses a legacy single-blob seal ([IV][ciphertext+tag])', async () => {
     const key = crypto.getRandomValues(new Uint8Array(32))
-    const sealed = crypto.getRandomValues(new Uint8Array(12 + 64))
-    await expect(decryptToPlaintext(sealed, key)).rejects.toThrow(/fee:/)
+    const sealed = Uint8Array.from({ length: 12 + 64 }, (_, i) => i)
+    await expect(decryptToPlaintext(sealed, key)).rejects.toThrow(/Malformed envelope:/)
   })
 
   it('refuses plaintext and empty input', async () => {

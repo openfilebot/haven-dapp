@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi, type MockedFunction } from 'vitest'
 /**
  * Unit tests for memory-detect.ts
  * 
@@ -13,12 +14,12 @@ import {
 } from '../../memory-detect'
 
 // Mock opfs module
-jest.mock('../../opfs', () => ({
-  isOpfsAvailable: jest.fn().mockReturnValue(true),
+vi.mock('../../opfs', () => ({
+  isOpfsAvailable: vi.fn().mockReturnValue(true),
 }))
 
 import { isOpfsAvailable } from '../../opfs'
-const mockedIsOpfsAvailable = isOpfsAvailable as jest.MockedFunction<typeof isOpfsAvailable>
+const mockedIsOpfsAvailable = isOpfsAvailable as MockedFunction<typeof isOpfsAvailable>
 
 describe('memory-detect', () => {
   // Store original navigator and performance
@@ -167,7 +168,7 @@ describe('memory-detect', () => {
       Object.defineProperty(global, 'performance', {
         value: {
           memory: {
-            usedJSHeapSize: 500 * 1024 * 1024, // 500 MB used
+            usedJSHeapSize: 512 * 1024 * 1024, // 512 MB used
             jsHeapSizeLimit: 2 * 1024 * 1024 * 1024, // 2 GB limit
           },
         },
@@ -232,8 +233,8 @@ describe('memory-detect', () => {
         configurable: true,
       })
 
-      // 200 MB file with ~1 GB available - should use OPFS
-      const strategy = getDecryptionStrategy(200 * 1024 * 1024)
+      // 300 MB file with ~1 GB available - should use OPFS
+      const strategy = getDecryptionStrategy(300 * 1024 * 1024)
 
       expect(strategy.mode).toBe('opfs-staged')
       expect(strategy.reason).toContain('OPFS')
@@ -249,7 +250,9 @@ describe('memory-detect', () => {
         configurable: true,
       })
 
-      const strategy = getDecryptionStrategy(200 * 1024 * 1024)
+      // With 3996 MiB free, 3x in-memory exceeds 70% but 2x staged fits below 80%.
+      const strategy = getDecryptionStrategy(1024 * 1024 * 1024)
+      expect(strategy.mode).toBe('opfs-staged')
 
       expect(strategy.warningMessage).toBeDefined()
       expect(strategy.warningMessage).toContain('large file')
@@ -306,7 +309,7 @@ describe('memory-detect', () => {
         configurable: true,
       })
 
-      const strategy = getDecryptionStrategy(300 * 1024 * 1024)
+      const strategy = getDecryptionStrategy(450 * 1024 * 1024)
 
       expect(strategy.mode).toBe('in-memory')
       expect(strategy.reason).toContain('OPFS not available')
@@ -410,7 +413,7 @@ describe('memory-detect', () => {
         configurable: true,
       })
 
-      const warning = shouldWarnUser(300 * 1024 * 1024)
+      const warning = shouldWarnUser(600 * 1024 * 1024)
 
       expect(warning.suggestion).toBeDefined()
     })

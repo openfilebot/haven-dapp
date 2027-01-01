@@ -180,16 +180,16 @@ describe('Performance Benchmarks', () => {
       const results = await benchmarkDecryptionPipeline(mockOptions)
 
       expect(results).toHaveProperty('synapseFetchMs')
-      expect(results).toHaveProperty('litAuthColdMs')
-      expect(results).toHaveProperty('litAuthWarmMs')
+      expect(results).toHaveProperty('keyAuthColdMs')
+      expect(results).toHaveProperty('keyAuthWarmMs')
       expect(results).toHaveProperty('aesDecryptMs')
       expect(results).toHaveProperty('cacheWriteMs')
       expect(results).toHaveProperty('totalPipelineMs')
       expect(results).toHaveProperty('authFromCache')
 
       expect(typeof results.synapseFetchMs).toBe('number')
-      expect(typeof results.litAuthColdMs).toBe('number')
-      expect(typeof results.litAuthWarmMs).toBe('number')
+      expect(typeof results.keyAuthColdMs).toBe('number')
+      expect(typeof results.keyAuthWarmMs).toBe('number')
       expect(typeof results.aesDecryptMs).toBe('number')
       expect(typeof results.cacheWriteMs).toBe('number')
       expect(typeof results.totalPipelineMs).toBe('number')
@@ -202,7 +202,7 @@ describe('Performance Benchmarks', () => {
       // Total should be sum of all stages (using warm auth if cached)
       const expectedTotal =
         results.synapseFetchMs +
-        (results.authFromCache ? results.litAuthWarmMs : results.litAuthColdMs) +
+        (results.authFromCache ? results.keyAuthWarmMs : results.keyAuthColdMs) +
         results.aesDecryptMs +
         results.cacheWriteMs
 
@@ -213,8 +213,8 @@ describe('Performance Benchmarks', () => {
       const results = await benchmarkDecryptionPipeline(mockOptions)
 
       expect(results.synapseFetchMs).toBeGreaterThanOrEqual(0)
-      expect(results.litAuthColdMs).toBeGreaterThan(0)
-      expect(results.litAuthWarmMs).toBeGreaterThanOrEqual(0)
+      expect(results.keyAuthColdMs).toBeGreaterThan(0)
+      expect(results.keyAuthWarmMs).toBeGreaterThanOrEqual(0)
       expect(results.aesDecryptMs).toBeGreaterThan(0)
       expect(results.cacheWriteMs).toBeGreaterThan(0)
     })
@@ -223,7 +223,7 @@ describe('Performance Benchmarks', () => {
       const results = await benchmarkDecryptionPipeline(mockOptions)
 
       // Cold auth (with wallet signing) should be much slower than warm (cached)
-      expect(results.litAuthColdMs).toBeGreaterThan(results.litAuthWarmMs)
+      expect(results.keyAuthColdMs).toBeGreaterThan(results.keyAuthWarmMs)
     })
   })
 
@@ -380,8 +380,8 @@ describe('Performance Benchmarks', () => {
         },
         decryptionPipeline: {
           synapseFetchMs: 200,
-          litAuthColdMs: 500,
-          litAuthWarmMs: 5,
+          keyAuthColdMs: 500,
+          keyAuthWarmMs: 5,
           aesDecryptMs: 100,
           cacheWriteMs: 50,
           totalPipelineMs: 355,

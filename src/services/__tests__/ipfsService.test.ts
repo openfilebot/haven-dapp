@@ -185,19 +185,20 @@ describe('ipfsService', () => {
   })
 
   describe('fetchPinnedContent FBL large files', () => {
-    const FBL = JSON.parse(
+    const fixtures = JSON.parse(
       readFileSync(
         join(process.cwd(), 'haven-aol', 'tests', 'fixtures', 'fbl-manifest.json'),
         'utf-8'
       )
-    ).flat as {
+    )
+    const FBL = fixtures.flat as {
       rootCid: string
       manifestCarHex: string
       manifestPieceHex: string
       manifestPieceCid: string
       fileHex: string
       leaves: { cid: string; piece: string; dataHex: string }[]
-    } & { noIndexManifestCarHex: string; noIndexRootCid: string }
+    }
     const unhex = (s: string) => new Uint8Array(Buffer.from(s, 'hex'))
 
     function mockFblDownload(manifestBytes: Uint8Array) {
@@ -215,7 +216,7 @@ describe('ipfsService', () => {
     }
 
     it('assembles stored bytes leaf-by-leaf for a gated FBL root', async () => {
-      mockFblDownload(unhex(FBL.manifestPieceHex))
+      mockFblDownload(unhex(FBL.manifestCarHex))
 
       const result = await fetchPinnedContent(
         testVideo({
@@ -242,13 +243,13 @@ describe('ipfsService', () => {
     it('falls back to the legacy piece when the manifest has no FBL index', async () => {
       const legacy = new Uint8Array([9, 8, 7])
       vi.mocked(downloadFromSynapse)
-        .mockResolvedValueOnce(unhex(FBL.noIndexManifestCarHex))
+        .mockResolvedValueOnce(unhex(fixtures.noIndexManifestCarHex))
         .mockResolvedValueOnce(legacy)
 
       const result = await fetchPinnedContent(
         testVideo({
           pieceCid: FBL.manifestPieceCid,
-          filecoinCid: FBL.noIndexRootCid,
+          filecoinCid: fixtures.noIndexRootCid,
           isEncrypted: true,
         })
       )

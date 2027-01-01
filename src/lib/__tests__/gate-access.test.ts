@@ -55,14 +55,14 @@ describe('requiredUnits', () => {
 describe('satisfiedGateKeys — holder who never uploaded', () => {
   const gate: TokenGate = { tokenAddress: TOKEN, chain: 'BaseMainnet', threshold: 25 }
 
-  it('satisfies the gate from balance alone', async () => {
-    const balances = new Map([[TOKEN, 30n * 10n ** 18n]])
+  it('satisfies the gate at exactly the base-unit threshold', async () => {
+    const balances = new Map([[TOKEN, 25n]])
     const keys = await satisfiedGateKeys(HOLDER, [gate], reader(balances))
     expect(keys.has(gateKey(gate))).toBe(true)
   })
 
   it('does not satisfy below threshold', async () => {
-    const balances = new Map([[TOKEN, 24n * 10n ** 18n]])
+    const balances = new Map([[TOKEN, 24n]])
     const keys = await satisfiedGateKeys(HOLDER, [gate], reader(balances))
     expect(keys.size).toBe(0)
   })

@@ -12,7 +12,7 @@
  *     metadata-supplied epoch, never local time.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {
@@ -20,19 +20,6 @@ import {
   gateKeyCache,
   clearGateKeyCache,
 } from '../haven-aol-gate-key-cache'
-
-// ---------------------------------------------------------------------------
-// Mock @icp-sdk/vetkeys so our tests don't need BLS12-381 curve setup.
-// ---------------------------------------------------------------------------
-vi.mock('@icp-sdk/vetkeys', () => {
-  class MockVetKey {
-    readonly #bytes: Uint8Array
-    constructor(bytes: Uint8Array) { this.#bytes = bytes }
-    serialize(): Uint8Array { return new Uint8Array(this.#bytes) }
-    static deserialize(bytes: Uint8Array): MockVetKey { return new MockVetKey(bytes) }
-  }
-  return { VetKey: MockVetKey }
-})
 
 const SAMPLE_TOKEN = '0x1234567890abcdef1234567890abcdef12345678'
 
@@ -114,42 +101,35 @@ describe('GateKeyCache get/put/clear', () => {
     expect(cache.get('unknown')).toBeNull()
   })
 
-  it('round-trips a VetKey', () => {
+  it('round-trips key bytes', () => {
     const cache = new GateKeyCache()
-    const { VetKey } = require('@icp-sdk/vetkeys')
-    const vk = VetKey.deserialize(new Uint8Array([1, 2, 3, 4, 5]))
+    const vk = new Uint8Array([1, 2, 3, 4, 5])
     cache.put('k', vk)
     const retrieved = cache.get('k')
     expect(retrieved).not.toBeNull()
-    expect(retrieved!.serialize()).toEqual(vk.serialize())
+    expect(retrieved!).toEqual(vk)
   })
 
-  it('get returns distinct VetKey instances per call', () => {
+  it('get returns distinct byte arrays per call', () => {
     const cache = new GateKeyCache()
-    const { VetKey } = require('@icp-sdk/vetkeys')
-    cache.put('k', VetKey.deserialize(new Uint8Array([1, 2, 3])))
+    cache.put('k', new Uint8Array([1, 2, 3]))
     const a = cache.get('k')!
     const b = cache.get('k')!
     expect(a).not.toBe(b)
-    expect(a.serialize()).toEqual(b.serialize())
+    expect(a).toEqual(b)
   })
 
-  it('put stores the serialized bytes, not a reference to the VetKey', () => {
+  it('put copies the supplied bytes', () => {
     const cache = new GateKeyCache()
-    const { VetKey } = require('@icp-sdk/vetkeys')
-    const original = VetKey.deserialize(new Uint8Array([10, 20, 30]))
+    const original = new Uint8Array([10, 20, 30])
     cache.put('k', original)
-    // Mutate the original's underlying buffer (in our mock via the mock's bytes).
-    // The stored serialized copy should be unaffected.
-    // Our mock stores a separate copy in serialize(), so this tests that
-    // put() calls serialize() rather than hanging onto the reference.
-    expect(cache.get('k')!.serialize()).toEqual(new Uint8Array([10, 20, 30]))
+    original.fill(0)
+    expect(cache.get('k')!).toEqual(new Uint8Array([10, 20, 30]))
   })
 
   it('clear() removes every entry', () => {
     const cache = new GateKeyCache()
-    const { VetKey } = require('@icp-sdk/vetkeys')
-    const vk = () => VetKey.deserialize(new Uint8Array([1]))
+    const vk = () => new Uint8Array([1])
     cache.put('a', vk())
     cache.put('b', vk())
     expect(cache.size()).toBe(2)
@@ -160,21 +140,19 @@ describe('GateKeyCache get/put/clear', () => {
 
   it('rejects empty put keys', () => {
     const cache = new GateKeyCache()
-    const { VetKey } = require('@icp-sdk/vetkeys')
-    expect(() => cache.put('', VetKey.deserialize(new Uint8Array([1])))).toThrow(/non-empty string/)
+    expect(() => cache.put('', new Uint8Array([1]))).toThrow(/non-empty string/)
   })
 })
 
 describe('Singleton', () => {
   it('clearGateKeyCache() empties the module-level singleton', () => {
-    const { VetKey } = require('@icp-sdk/vetkeys')
     const key = GateKeyCache.makeKey({
       chain: 'EthMainnet',
       tokenAddress: SAMPLE_TOKEN,
       threshold: 1n,
       epoch: 0n,
     })
-    gateKeyCache.put(key, VetKey.deserialize(new Uint8Array([7, 8, 9])))
+    gateKeyCache.put(key, new Uint8Array([7, 8, 9]))
     expect(gateKeyCache.has(key)).toBe(true)
     clearGateKeyCache()
     expect(gateKeyCache.has(key)).toBe(false)
@@ -199,7 +177,6 @@ describe('Cache discipline — no persistent storage', () => {
 
 describe('Cache lookup ignores Date.now() (proposal §1.7 scenario (D))', () => {
   it('an entry put at epoch=100 is retrievable after the local clock jumps to epoch 9999', () => {
-    const { VetKey } = require('@icp-sdk/vetkeys')
     const cache = new GateKeyCache()
     const key = GateKeyCache.makeKey({
       chain: 'EthMainnet',
@@ -207,7 +184,7 @@ describe('Cache lookup ignores Date.now() (proposal §1.7 scenario (D))', () => 
       threshold: 1n,
       epoch: 100n,
     })
-    cache.put(key, VetKey.deserialize(new Uint8Array([42])))
+    cache.put(key, new Uint8Array([42]))
 
     // Pretend wall clock jumped far into the future.
     const originalNow = Date.now

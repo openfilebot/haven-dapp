@@ -217,7 +217,10 @@ describe('Cache Integrity Verification', () => {
     })
 
     it('returns null and deletes corrupted entry', async () => {
-      vi.mocked(getVideo).mockResolvedValue(null)
+      vi.mocked(getVideo).mockResolvedValue({
+        response: new Response(new Uint8Array(3), { headers: { 'Content-Type': 'video/mp4' } }),
+        metadata: { videoId: '0x123', mimeType: 'video/mp4', size: 3, cachedAt: new Date() },
+      })
       vi.mocked(deleteVideo).mockResolvedValue(true)
 
       const result = await safeGetVideo('0x123')
@@ -226,7 +229,10 @@ describe('Cache Integrity Verification', () => {
     })
 
     it('does not delete when autoDelete is false', async () => {
-      vi.mocked(getVideo).mockResolvedValue(null)
+      vi.mocked(getVideo).mockResolvedValue({
+        response: new Response(new Uint8Array(3), { headers: { 'Content-Type': 'video/mp4' } }),
+        metadata: { videoId: '0x123', mimeType: 'video/mp4', size: 3, cachedAt: new Date() },
+      })
 
       const result = await safeGetVideo('0x123', { autoDelete: false })
       expect(result).toBeNull()

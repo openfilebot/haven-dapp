@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest'
 /**
  * Unit tests for opfs.ts
  * 
@@ -131,7 +132,7 @@ describe('opfs', () => {
     it('throws OpfsError with FILE_CREATE_ERROR code on file creation failure', async () => {
       // Mock getDirectory to throw
       const originalGetDirectory = (global as any).navigator.storage.getDirectory
-      ;(global as any).navigator.storage.getDirectory = jest.fn().mockRejectedValue(new Error('Access denied'))
+      ;(global as any).navigator.storage.getDirectory = vi.fn().mockRejectedValue(new Error('Access denied'))
 
       const stream = createReadableStream([new Uint8Array([1])])
 

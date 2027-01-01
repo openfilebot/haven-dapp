@@ -134,7 +134,7 @@ describe('batchDecryptContentKeysV3 — v3-specific contract', () => {
   it('rejects mixed (community, epoch) — caller must group by gate', async () => {
     const videos = [v3Video('a', 'bafyA', 100), v3Video('b', 'bafyB', 200)]
     await expect(batchDecryptContentKeysV3(videos, wallet)).rejects.toThrow(
-      /same \(chain, tokenAddress, threshold, epoch\)/,
+      /share \(chain, tokenAddress, threshold, epoch\)/,
     )
   })
 

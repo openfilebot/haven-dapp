@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 /**
  * Unit tests for aes-key-cache.ts
  * 
@@ -23,6 +24,7 @@ describe('aes-key-cache', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     clearAllKeys()
   })
 
@@ -190,6 +192,7 @@ describe('aes-key-cache', () => {
     })
 
     it('uses custom TTL when specified', () => {
+      vi.useFakeTimers()
       const videoId = 'custom-ttl-test'
       const key = new Uint8Array(32)
       const iv = new Uint8Array(12)
@@ -200,7 +203,7 @@ describe('aes-key-cache', () => {
       expect(getCachedKey(videoId)).not.toBeNull()
 
       // Wait for expiration
-      jest.advanceTimersByTime(200)
+      vi.advanceTimersByTime(200)
 
       // Should be expired now
       expect(getCachedKey(videoId)).toBeNull()
@@ -427,8 +430,8 @@ describe('aes-key-cache', () => {
   })
 
   describe('DEFAULT_KEY_TTL', () => {
-    it('equals 1 hour in milliseconds', () => {
-      expect(DEFAULT_KEY_TTL).toBe(60 * 60 * 1000)
+    it('equals 24 hours in milliseconds', () => {
+      expect(DEFAULT_KEY_TTL).toBe(24 * 60 * 60 * 1000)
     })
   })
 })

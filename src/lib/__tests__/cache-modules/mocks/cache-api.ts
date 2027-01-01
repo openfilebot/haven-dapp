@@ -1,3 +1,4 @@
+import { it, test, vi } from 'vitest'
 /**
  * Mock Cache API for unit testing
  * 
@@ -170,7 +171,7 @@ export function setupCacheMock(): MockCacheStorage {
   Object.defineProperty(global, 'navigator', {
     value: {
       storage: {
-        estimate: jest.fn().mockResolvedValue({ usage: 100, quota: 1000 }),
+        estimate: vi.fn().mockResolvedValue({ usage: 100, quota: 1000 }),
       },
     },
     writable: true,

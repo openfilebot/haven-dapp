@@ -441,6 +441,7 @@ describe('computeSyncHash', () => {
       description: minimal.description,
       duration: minimal.duration,
       filecoinCid: minimal.filecoinCid,
+      pieceCid: minimal.pieceCid,
       isEncrypted: minimal.isEncrypted,
       hasAiData: minimal.hasAiData,
       createdAt: minimal.createdAt,

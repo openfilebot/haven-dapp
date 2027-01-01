@@ -1,3 +1,5 @@
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi, type MockedFunction } from 'vitest'
+import * as videoCache from '../../video-cache'
 /**
  * Unit tests for cache-expiration.ts
  * 
@@ -27,12 +29,12 @@ import { putVideo, deleteVideo, CacheMetadata, getCacheStorageEstimate } from '.
 import { setupCacheMock, resetCacheMock, teardownCacheMock } from './mocks/cache-api'
 
 // Mock video-cache module
-jest.mock('../../video-cache', () => ({
-  ...jest.requireActual('../../video-cache'),
-  getCacheStorageEstimate: jest.fn(),
+vi.mock('../../video-cache', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../video-cache')>(),
+  getCacheStorageEstimate: vi.fn(),
 }))
 
-const mockedGetStorageEstimate = getCacheStorageEstimate as jest.MockedFunction<typeof getCacheStorageEstimate>
+const mockedGetStorageEstimate = getCacheStorageEstimate as MockedFunction<typeof getCacheStorageEstimate>
 
 describe('cache-expiration', () => {
   beforeAll(() => {
@@ -42,7 +44,7 @@ describe('cache-expiration', () => {
   beforeEach(() => {
     resetCacheMock()
     clearLRUTracking()
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     stopPeriodicCleanup()
   })
 
@@ -118,8 +120,7 @@ describe('cache-expiration', () => {
   describe('runCleanupSweep', () => {
     it('removes expired entries', async () => {
       // Create mock for listCachedVideos
-      const { listCachedVideos } = require('../../video-cache')
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       
       mockList.mockResolvedValue([
         {
@@ -138,7 +139,7 @@ describe('cache-expiration', () => {
         },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await runCleanupSweep()
@@ -152,7 +153,7 @@ describe('cache-expiration', () => {
     })
 
     it('keeps non-expired entries', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         {
           videoId: 'fresh-a',
@@ -170,7 +171,7 @@ describe('cache-expiration', () => {
         },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await runCleanupSweep()
@@ -183,7 +184,7 @@ describe('cache-expiration', () => {
     })
 
     it('returns count of removed entries', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         {
           videoId: 'expired-1',
@@ -201,7 +202,7 @@ describe('cache-expiration', () => {
         },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await runCleanupSweep()
@@ -213,7 +214,7 @@ describe('cache-expiration', () => {
     })
 
     it('handles errors gracefully', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockRejectedValue(new Error('Cache error'))
 
       const removed = await runCleanupSweep()
@@ -226,13 +227,13 @@ describe('cache-expiration', () => {
 
   describe('enforceMaxVideos', () => {
     it('does nothing when under limit', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         { videoId: 'v1', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(), url: '' },
         { videoId: 'v2', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(), url: '' },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await enforceMaxVideos({ maxCachedVideos: 10 })
@@ -246,14 +247,14 @@ describe('cache-expiration', () => {
 
     it('removes oldest entries when over limit', async () => {
       const now = Date.now()
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         { videoId: 'oldest', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(now - 3000), url: '' },
         { videoId: 'middle', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(now - 2000), url: '' },
         { videoId: 'newest', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(now - 1000), url: '' },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await enforceMaxVideos({ maxCachedVideos: 2 })
@@ -269,7 +270,7 @@ describe('cache-expiration', () => {
 
     it('removes based on LRU tracking when available', async () => {
       const now = Date.now()
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         { videoId: 'v1', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(now - 1000), url: '' },
         { videoId: 'v2', mimeType: 'video/mp4', size: 1000, cachedAt: new Date(now - 3000), url: '' },
@@ -280,7 +281,7 @@ describe('cache-expiration', () => {
       touchVideo('v2')
       touchVideo('v3')
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await enforceMaxVideos({ maxCachedVideos: 2 })
@@ -385,7 +386,7 @@ describe('cache-expiration', () => {
         cachedAt: new Date(),
       }
 
-      expect(getExpirationTime(metadata)).toBeNull()
+      expect(getExpirationTime(metadata, { defaultTTL: 0 })).toBeNull()
     })
 
     it('uses default TTL when no metadata TTL', () => {
@@ -439,7 +440,7 @@ describe('cache-expiration', () => {
         cachedAt: new Date(),
       }
 
-      expect(getTimeUntilExpiration(metadata)).toBe(Infinity)
+      expect(getTimeUntilExpiration(metadata, { defaultTTL: 0 })).toBe(Infinity)
     })
   })
 
@@ -447,7 +448,7 @@ describe('cache-expiration', () => {
     it('does nothing when storage is under threshold', async () => {
       mockedGetStorageEstimate.mockResolvedValue({ usage: 50, quota: 1000, percent: 5 })
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([])
 
       const removed = await runStoragePressureCleanup()
@@ -461,12 +462,12 @@ describe('cache-expiration', () => {
         .mockResolvedValueOnce({ usage: 850, quota: 1000, percent: 85 }) // Over 80% threshold
         .mockResolvedValueOnce({ usage: 500, quota: 1000, percent: 50 }) // After cleanup
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         { videoId: 'v1', mimeType: 'video/mp4', size: 100, cachedAt: new Date(), url: '' },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await runStoragePressureCleanup()
@@ -480,7 +481,7 @@ describe('cache-expiration', () => {
     it('returns 0 when no videos cached', async () => {
       mockedGetStorageEstimate.mockResolvedValue({ usage: 900, quota: 1000, percent: 90 })
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([])
 
       const removed = await runStoragePressureCleanup()
@@ -494,7 +495,7 @@ describe('cache-expiration', () => {
     it('does nothing when storage is not critical', async () => {
       mockedGetStorageEstimate.mockResolvedValue({ usage: 80, quota: 100, percent: 80 })
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([])
 
       const removed = await runCriticalStorageCleanup()
@@ -508,13 +509,13 @@ describe('cache-expiration', () => {
         .mockResolvedValueOnce({ usage: 950, quota: 1000, percent: 95 }) // Critical
         .mockResolvedValueOnce({ usage: 400, quota: 1000, percent: 40 }) // After removal
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         { videoId: 'small', mimeType: 'video/mp4', size: 100, cachedAt: new Date(), url: '' },
         { videoId: 'large', mimeType: 'video/mp4', size: 500, cachedAt: new Date(), url: '' },
       ])
 
-      const mockDelete = jest.spyOn(require('../../video-cache'), 'deleteVideo')
+      const mockDelete = vi.spyOn(videoCache, 'deleteVideo')
         .mockResolvedValue(true)
 
       const removed = await runCriticalStorageCleanup()
@@ -528,11 +529,11 @@ describe('cache-expiration', () => {
 
   describe('Periodic Cleanup', () => {
     beforeEach(() => {
-      jest.useFakeTimers()
+      vi.useFakeTimers()
     })
 
     afterEach(() => {
-      jest.useRealTimers()
+      vi.useRealTimers()
       stopPeriodicCleanup()
     })
 
@@ -557,13 +558,13 @@ describe('cache-expiration', () => {
       })
 
       it('runs cleanup immediately on start', async () => {
-        const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+        const mockList = vi.spyOn(videoCache, 'listCachedVideos')
         mockList.mockResolvedValue([])
 
         startPeriodicCleanup()
 
-        // Wait for immediate execution
-        await Promise.resolve()
+        // Startup cleanup is queued on a zero-delay timer.
+        await vi.advanceTimersByTimeAsync(0)
 
         expect(mockList).toHaveBeenCalled()
 
@@ -621,7 +622,7 @@ describe('cache-expiration', () => {
 
   describe('getCacheExpirationStats', () => {
     it('returns stats for empty cache', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([])
       mockedGetStorageEstimate.mockResolvedValue({ usage: 0, quota: 1000, percent: 0 })
 
@@ -640,7 +641,7 @@ describe('cache-expiration', () => {
       const now = Date.now()
       const oneDay = 24 * 60 * 60 * 1000
 
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockResolvedValue([
         {
           videoId: 'expired',
@@ -679,7 +680,7 @@ describe('cache-expiration', () => {
     })
 
     it('handles errors gracefully', async () => {
-      const mockList = jest.spyOn(require('../../video-cache'), 'listCachedVideos')
+      const mockList = vi.spyOn(videoCache, 'listCachedVideos')
       mockList.mockRejectedValue(new Error('Cache error'))
 
       const stats = await getCacheExpirationStats()

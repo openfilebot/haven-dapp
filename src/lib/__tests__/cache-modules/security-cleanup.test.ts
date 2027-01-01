@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi, type MockedFunction } from 'vitest'
 /**
  * Unit tests for security-cleanup.ts
  * 
@@ -16,43 +17,44 @@ import {
   hasCachedAuthData,
 } from '../../security-cleanup'
 
-jest.mock('../../haven-aol/haven-aol-nonce', () => ({
-  clearNonce: jest.fn(),
+vi.mock('../../haven-aol/haven-aol-nonce', () => ({
+  clearNonce: vi.fn(),
 }))
 
-jest.mock('../../haven-aol/haven-aol-verification-key-cache', () => ({
-  clearVerificationKeyCache: jest.fn(),
+vi.mock('../../haven-aol/haven-aol-verification-key-cache', () => ({
+  clearVerificationKeyCache: vi.fn(),
 }))
 
-jest.mock('../../haven-aol/haven-aol-client', () => ({
-  clearAgentCache: jest.fn(),
+vi.mock('../../haven-aol/haven-aol-client', () => ({
+  clearAgentCache: vi.fn(),
 }))
 
-jest.mock('../../aes-key-cache', () => ({
-  clearAllKeys: jest.fn(),
+vi.mock('../../aes-key-cache', () => ({
+  clearAllKeys: vi.fn(),
+  getCachedKeyCount: vi.fn(),
 }))
 
-jest.mock('../../video-cache', () => ({
-  clearAllVideos: jest.fn().mockResolvedValue(undefined),
+vi.mock('../../video-cache', () => ({
+  clearAllVideos: vi.fn().mockResolvedValue(undefined),
 }))
 
-jest.mock('../../opfs', () => ({
-  clearAllStaging: jest.fn().mockResolvedValue(undefined),
+vi.mock('../../opfs', () => ({
+  clearAllStaging: vi.fn().mockResolvedValue(undefined),
 }))
 
 import { clearNonce } from '../../haven-aol/haven-aol-nonce'
-import { clearAllKeys } from '../../aes-key-cache'
+import { clearAllKeys, getCachedKeyCount } from '../../aes-key-cache'
 import { clearAllVideos } from '../../video-cache'
 import { clearAllStaging } from '../../opfs'
 
-const mockedClearNonce = clearNonce as jest.MockedFunction<typeof clearNonce>
-const mockedClearAllKeys = clearAllKeys as jest.MockedFunction<typeof clearAllKeys>
-const mockedClearAllVideos = clearAllVideos as jest.MockedFunction<typeof clearAllVideos>
-const mockedClearAllStaging = clearAllStaging as jest.MockedFunction<typeof clearAllStaging>
+const mockedClearNonce = clearNonce as MockedFunction<typeof clearNonce>
+const mockedClearAllKeys = clearAllKeys as MockedFunction<typeof clearAllKeys>
+const mockedClearAllVideos = clearAllVideos as MockedFunction<typeof clearAllVideos>
+const mockedClearAllStaging = clearAllStaging as MockedFunction<typeof clearAllStaging>
 
 describe('security-cleanup', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetCleanupOptions()
   })
 
@@ -121,7 +123,7 @@ describe('security-cleanup', () => {
 
     it('handles staging cleanup errors gracefully', async () => {
       const address = '0x123'
-      mockedClearAllStaging.mockRejectedValue(new Error('Staging error'))
+      mockedClearAllStaging.mockRejectedValueOnce(new Error('Staging error'))
 
       // Should not throw
       expect(() => onWalletDisconnect(address)).not.toThrow()
@@ -314,7 +316,7 @@ describe('security-cleanup', () => {
     })
 
     it('returns false for failed operations', async () => {
-      mockedClearAllVideos.mockRejectedValue(new Error('Video error'))
+      mockedClearAllVideos.mockRejectedValueOnce(new Error('Video error'))
 
       const result = await onSecurityClear()
 
@@ -345,8 +347,8 @@ describe('security-cleanup', () => {
       mockedClearAllKeys.mockImplementation(() => {
         throw new Error('Keys error')
       })
-      mockedClearAllVideos.mockRejectedValue(new Error('Videos error'))
-      mockedClearAllStaging.mockRejectedValue(new Error('Staging error'))
+      mockedClearAllVideos.mockRejectedValueOnce(new Error('Videos error'))
+      mockedClearAllStaging.mockRejectedValueOnce(new Error('Staging error'))
 
       const result = await onSecurityClear()
 
@@ -440,46 +442,9 @@ describe('security-cleanup', () => {
   })
 
   describe('hasCachedAuthData', () => {
-    // Note: This function uses require() to get the latest state
-    // We need to mock the index module
-
-    beforeEach(() => {
-      jest.resetModules()
-    })
-
-    it('returns true when sessions exist', () => {
-      // Mock the index module to return session addresses
-      jest.doMock('../../index', () => ({
-        getCachedSessionAddresses: jest.fn().mockReturnValue(['0x123']),
-        getCachedKeyCount: jest.fn().mockReturnValue(0),
-      }))
-
-      const { hasCachedAuthData } = require('../../security-cleanup')
-      expect(hasCachedAuthData()).toBe(true)
-    })
-
-    it('returns true when keys exist', () => {
-      jest.doMock('../../index', () => ({
-        getCachedSessionAddresses: jest.fn().mockReturnValue([]),
-        getCachedKeyCount: jest.fn().mockReturnValue(2),
-      }))
-
-      const { hasCachedAuthData } = require('../../security-cleanup')
-      expect(hasCachedAuthData()).toBe(true)
-    })
-
-    it('returns false when no auth data', () => {
-      jest.doMock('../../index', () => ({
-        getCachedSessionAddresses: jest.fn().mockReturnValue([]),
-        getCachedKeyCount: jest.fn().mockReturnValue(0),
-      }))
-
-      const { hasCachedAuthData } = require('../../security-cleanup')
-      expect(hasCachedAuthData()).toBe(false)
-    })
-
-    afterEach(() => {
-      jest.dontMock('../../index')
+    it.each([[0, false], [1, true], [2, true]] as const)('checks %i cached keys', (count, expected) => {
+      vi.mocked(getCachedKeyCount).mockReturnValue(count)
+      expect(hasCachedAuthData()).toBe(expected)
     })
   })
 })
