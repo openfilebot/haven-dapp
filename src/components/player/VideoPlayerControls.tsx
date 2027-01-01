@@ -32,12 +32,6 @@ interface VideoPlayerControlsProps {
   onVideoElement?: (el: HTMLVideoElement | null) => void
 }
 
-// Helper function to detect touch devices
-function isTouchDevice(): boolean {
-  if (typeof window === 'undefined') return false
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0
-}
-
 export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElement }: VideoPlayerControlsProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
 
@@ -86,7 +80,11 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
   const [showControls, setShowControls] = useState(true)
   const [buffered, setBuffered] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
-  const [lastTap, setLastTap] = useState(0)
+  const lastTap = useRef<{ side: 'left' | 'right'; time: number } | null>(null)
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const touchPointer = useRef(false)
+  const previousVolume = useRef(1)
   const [showTapFeedback, setShowTapFeedback] = useState<'left' | 'right' | null>(null)
   
   // Control functions defined first so they can be used in effects
@@ -94,22 +92,23 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
     const video = videoRef.current
     if (!video) return
     
-    if (isPlaying) {
+    if (!video.paused) {
       video.pause()
     } else {
       video.play().catch(err => {
         console.error('[VideoPlayerControls] Play failed:', err)
       })
     }
-    setIsPlaying(!isPlaying)
-  }, [isPlaying])
+  }, [])
   
   const toggleMute = useCallback(() => {
     const video = videoRef.current
     if (!video) return
     
+    if (video.volume === 0) video.volume = previousVolume.current
     video.muted = !isMuted
-    setIsMuted(!isMuted)
+    setVolume(video.volume)
+    setIsMuted(video.muted)
   }, [isMuted])
   
   const toggleFullscreen = useCallback(async () => {
@@ -129,28 +128,41 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
   
   const seek = useCallback((seconds: number) => {
     const video = videoRef.current
-    if (!video) return
-    
+    if (!video || !Number.isFinite(duration) || duration <= 0) return
+
     video.currentTime = Math.max(0, Math.min(video.currentTime + seconds, duration))
   }, [duration])
   
-  // Auto-hide controls
+  const revealControls = useCallback(() => {
+    clearTimeout(hideTimer.current)
+    setShowControls(true)
+    if (isPlaying && !isDragging) {
+      hideTimer.current = setTimeout(() => setShowControls(false), 3000)
+    }
+  }, [isPlaying, isDragging])
+
   useEffect(() => {
-    if (!isPlaying) return
-    
-    const timer = setTimeout(() => {
-      setShowControls(false)
-    }, 3000)
-    
-    return () => clearTimeout(timer)
-  }, [isPlaying, showControls])
-  
+    revealControls()
+    return () => clearTimeout(hideTimer.current)
+  }, [revealControls])
+
+  useEffect(() => () => clearTimeout(feedbackTimer.current), [])
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't handle if user is typing in an input
-      if (document.activeElement?.tagName === 'INPUT') return
-      
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const target = e.target
+      if (target instanceof HTMLElement && target !== document.body) {
+        if (!containerRef.current?.contains(target) || target.isContentEditable || target.closest('input, select, textarea')) return
+        if (e.key === ' ' && target.closest('button')) return
+      }
+      if (![' ', 'k', 'm', 'f', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+      revealControls()
+      if (e.repeat && !e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        return
+      }
       switch (e.key) {
         case ' ':
         case 'k':
@@ -179,6 +191,7 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
           const video = videoRef.current
           if (!video) break
           const nv = Math.min(1, Math.max(0, Math.round((video.volume + (e.key === 'ArrowUp' ? 0.1 : -0.1)) * 10) / 10))
+          if (nv > 0) previousVolume.current = nv
           video.volume = nv
           video.muted = nv === 0
           setVolume(nv)
@@ -190,7 +203,7 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
     
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [seek, toggleFullscreen, toggleMute, togglePlay])
+  }, [revealControls, seek, toggleFullscreen, toggleMute, togglePlay])
   
   // Fullscreen change listener
   useEffect(() => {
@@ -225,53 +238,32 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
     setCurrentTime(time)
   }
   
-  // Touch handlers for progress bar seeking
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    setIsDragging(true)
-    handleTouchMove(e)
-  }
-  
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!containerRef.current) return
-    
-    const rect = containerRef.current.querySelector('.progress-container')?.getBoundingClientRect()
-    if (!rect) return
-    
-    const x = e.touches[0].clientX - rect.left
-    const percentage = Math.max(0, Math.min(1, x / rect.width))
-    const newTime = percentage * duration
-    
-    const video = videoRef.current
-    if (video) {
-      video.currentTime = newTime
-      setCurrentTime(newTime)
+  // Keep mouse playback and touch gestures on the video itself. Controls
+  // above the picture must never trigger a second gesture underneath.
+  const handleTap = (e: React.PointerEvent<HTMLVideoElement>) => {
+    if (e.pointerType !== 'touch' || !e.isPrimary) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const side = e.clientX - rect.left < rect.width / 2 ? 'left' : 'right'
+    const last = lastTap.current
+    if (last && last.side === side && e.timeStamp - last.time < 300) {
+      lastTap.current = null
+      seek(side === 'left' ? -10 : 10)
+      setShowTapFeedback(side)
+      clearTimeout(feedbackTimer.current)
+      feedbackTimer.current = setTimeout(() => setShowTapFeedback(null), 500)
+    } else {
+      lastTap.current = { side, time: e.timeStamp }
     }
+    revealControls()
   }
-  
-  const handleTouchEnd = () => {
-    setIsDragging(false)
-  }
-  
-  // Double tap to seek
-  const handleDoubleTap = (direction: 'left' | 'right') => {
-    const currentTime = Date.now()
-    if (currentTime - lastTap < 300) {
-      // Double tap detected
-      const seekAmount = direction === 'left' ? -10 : 10
-      seek(seekAmount)
-      
-      // Show feedback
-      setShowTapFeedback(direction)
-      setTimeout(() => setShowTapFeedback(null), 500)
-    }
-    setLastTap(currentTime)
-  }
-  
+
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newVolume = parseFloat(e.target.value)
     const video = videoRef.current
     if (!video) return
     
+    if (newVolume > 0) previousVolume.current = newVolume
+    video.muted = newVolume === 0
     video.volume = newVolume
     setVolume(newVolume)
     setIsMuted(newVolume === 0)
@@ -293,14 +285,17 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
     <div 
       ref={containerRef}
       className="relative w-full h-full max-w-full max-h-full min-h-0 min-w-0 group"
-      onMouseMove={() => setShowControls(true)}
-      onMouseLeave={() => isPlaying && !isTouchDevice() && setShowControls(false)}
+      onPointerMove={revealControls}
+      onFocus={revealControls}
+      onPointerLeave={e => {
+        if (e.pointerType === 'mouse' && isPlaying && !isDragging) setShowControls(false)
+      }}
     >
       <video
         ref={videoRef}
         src={src}
         poster={poster}
-        className="w-full h-full max-w-full max-h-full object-contain"
+        className="w-full h-full max-w-full max-h-full object-contain touch-manipulation"
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={() => {
           const video = videoRef.current
@@ -332,22 +327,14 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
             try { localStorage.removeItem(`haven-dapp:watch-pos:v1:${resumeKey}`) } catch { /* ignore */ }
           }
         }}
-        onClick={togglePlay}
+        onPointerDown={e => { touchPointer.current = e.pointerType === 'touch' }}
+        onPointerUp={handleTap}
+        onClick={e => {
+          if (!touchPointer.current || e.detail === 0) togglePlay()
+        }}
         playsInline
         controls={false}
       />
-      
-      {/* Double tap areas for seeking */}
-      <div className="absolute inset-0 flex pointer-events-none">
-        <div 
-          className="flex-1 pointer-events-auto"
-          onTouchEnd={() => handleDoubleTap('left')}
-        />
-        <div 
-          className="flex-1 pointer-events-auto"
-          onTouchEnd={() => handleDoubleTap('right')}
-        />
-      </div>
       
       {/* Double tap feedback indicators */}
       {showTapFeedback === 'left' && (
@@ -367,20 +354,15 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
       
       {/* Controls overlay */}
       <div 
-        className={`absolute inset-0 flex flex-col justify-end transition-opacity duration-300 ${
+        className={`absolute inset-0 pointer-events-none flex flex-col justify-end transition-opacity duration-300 has-[:focus-visible]:opacity-100 has-[:focus-visible]:[&>div]:pointer-events-auto ${
           showControls ? 'opacity-100' : 'opacity-0'
         }`}
-        style={{
-          background: showControls ? 'linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 40%)' : 'none'
-        }}
+        style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent 130px)' }}
       >
         {/* Progress bar */}
-        <div className="px-4 py-2 progress-container">
+        <div className={`px-4 py-3 ${showControls ? 'pointer-events-auto' : ''}`}>
           <div 
-            className="relative h-1.5 cursor-pointer group/progress touch-manipulation border border-[oklch(0.98_0.01_90/0.25)]"
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
+            className="relative h-1.5 cursor-pointer group/progress has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-white border border-[oklch(0.98_0.01_90/0.25)]"
           >
             {/* Buffered */}
             <div 
@@ -412,13 +394,20 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
               max={duration || 0}
               value={currentTime}
               onChange={handleSeek}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setIsDragging(true)
+              }}
+              onLostPointerCapture={() => setIsDragging(false)}
+              onPointerUp={() => setIsDragging(false)}
+              onPointerCancel={() => setIsDragging(false)}
+              className="absolute top-1/2 -translate-y-1/2 w-full h-7 opacity-0 cursor-pointer touch-none"
             />
           </div>
         </div>
         
         {/* Control buttons */}
-        <div className="flex items-center justify-between px-4 pb-4">
+        <div className={`flex items-center justify-between px-2 sm:px-4 pb-2 sm:pb-4 ${showControls ? 'pointer-events-auto' : ''}`}>
           <div className="flex items-center gap-2">
             <button 
               onClick={togglePlay}
@@ -458,7 +447,7 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
                 {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
               </button>
               
-              <div className="w-0 overflow-hidden group-hover/volume:w-20 transition-all duration-200">
+              <div className="hidden sm:flex w-0 overflow-hidden group-hover/volume:w-20 focus-within:w-20 items-center justify-center transition-[width] duration-200">
                 <input
                   type="range"
                   aria-label="Volume"
@@ -468,7 +457,7 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
                   step={0.1}
                   value={isMuted ? 0 : volume}
                   onChange={handleVolumeChange}
-                  className="w-16 h-1 bg-[oklch(0.98_0.01_90/0.25)] appearance-none cursor-pointer accent-[var(--seal)]"
+                  className="w-16 shrink-0 h-7 focus-visible:outline-offset-[-2px] cursor-pointer accent-[var(--seal)]"
                 />
               </div>
             </div>
@@ -491,7 +480,7 @@ export function VideoPlayerControls({ src, title, poster, resumeKey, onVideoElem
       
       {/* Title overlay (shown briefly on play) */}
       {showControls && title && (
-        <div className="absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/60 to-transparent">
+        <div className="pointer-events-none absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/60 to-transparent">
           <h2 className="text-[oklch(0.968_0.005_90)] text-small font-medium truncate tracking-[-0.014em]">{title}</h2>
         </div>
       )}
