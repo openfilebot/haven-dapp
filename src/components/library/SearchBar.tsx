@@ -64,14 +64,16 @@ export function SearchBar({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   
-  // Debounce input changes
+  // URL changes (including pagination) also recreate onChange. Never send the
+  // current query back to the router: doing so resets the page to one.
   useEffect(() => {
+    if (inputValue === value) return
     const timer = setTimeout(() => {
       onChange(inputValue)
     }, debounceMs)
     
     return () => clearTimeout(timer)
-  }, [inputValue, onChange, debounceMs])
+  }, [inputValue, value, onChange, debounceMs])
   
   // Sync with external value
   useEffect(() => {
@@ -80,8 +82,9 @@ export function SearchBar({
   
   const handleClear = useCallback(() => {
     setInputValue('')
-    onChange('')
-  }, [onChange])
+    if (value) onChange('')
+    inputRef.current?.focus()
+  }, [onChange, value])
   
   return (
     <div className="relative">
@@ -92,6 +95,16 @@ export function SearchBar({
         enterKeyHint="search"
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Escape' && inputValue) {
+            e.preventDefault()
+            handleClear()
+          } else if (e.key === 'Enter' && inputValue !== value) {
+            e.preventDefault()
+            onChange(inputValue)
+          }
+        }}
         placeholder={placeholder}
         className="pl-10 pr-10 w-full min-h-[44px] text-base-ios touch-manipulation"
         aria-label="Search videos"

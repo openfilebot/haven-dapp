@@ -48,6 +48,7 @@ export interface LibraryQueryActions {
   setPage: (page: number) => void
   setSortBy: (field: VideoSortField) => void
   setSortOrder: (order: SortOrder) => void
+  clearSearchAndFilters: () => void
   clearAll: () => void
 }
 
@@ -175,6 +176,12 @@ export function useLibraryQueryState(): LibraryQueryState & LibraryQueryActions 
     [replaceParams]
   )
 
+  const clearSearchAndFilters = useCallback(() => {
+    replaceParams((params) => {
+      for (const key of ['q', 'encrypted', 'ai', 'page']) params.delete(key)
+    })
+  }, [replaceParams])
+
   const clearAll = useCallback(() => {
     router.replace(pathname, { scroll: false })
   }, [router, pathname])
@@ -187,6 +194,7 @@ export function useLibraryQueryState(): LibraryQueryState & LibraryQueryActions 
     setPage,
     setSortBy,
     setSortOrder,
+    clearSearchAndFilters,
     clearAll,
   }
 }

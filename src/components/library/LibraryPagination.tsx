@@ -32,20 +32,54 @@ export function LibraryPagination({
 
   return (
     <nav
-      className={cn('flex items-center justify-center gap-1', className)}
+      className={cn('@container flex items-center justify-center gap-2', className)}
       aria-label="Library pagination"
     >
       <Button
         type="button"
         variant="outline"
         size="icon"
-        className="h-9 w-9 shrink-0"
+        className="size-11 shrink-0"
         onClick={() => onPageChange(currentPage - 1)}
         disabled={currentPage <= 1}
         aria-label="Previous page"
       >
         <ChevronLeft className="h-4 w-4" />
       </Button>
+
+      <form
+        key={`${currentPage}-${totalPages}`}
+        className="flex min-w-0 items-center gap-2 text-sm tabular-nums @lg:hidden"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const page = Number(new FormData(event.currentTarget).get('page'))
+          if (Number.isInteger(page) && page >= 1 && page <= totalPages && page !== currentPage) {
+            onPageChange(page)
+          }
+        }}
+      >
+        <input
+          type="number"
+          inputMode="numeric"
+          enterKeyHint="go"
+          name="page"
+          aria-label={`Page number, 1 to ${totalPages}`}
+          min={1}
+          max={totalPages}
+          required
+          defaultValue={currentPage}
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.value = String(currentPage)
+              event.currentTarget.select()
+            }
+          }}
+          className="h-11 w-16 min-w-0 appearance-none border border-input bg-transparent text-center text-base focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <span className="whitespace-nowrap text-muted-foreground">of {totalPages}</span>
+        <Button type="submit" variant="outline" className="size-11 shrink-0 px-0">Go</Button>
+      </form>
 
       <PageNumberButtons
         tokens={tokens}
@@ -57,7 +91,7 @@ export function LibraryPagination({
         type="button"
         variant="outline"
         size="icon"
-        className="h-9 w-9 shrink-0"
+        className="size-11 shrink-0"
         onClick={() => onPageChange(currentPage + 1)}
         disabled={currentPage >= totalPages}
         aria-label="Next page"
@@ -78,7 +112,7 @@ function PageNumberButtons({
   onPageChange: (page: number) => void
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="hidden flex-wrap items-center justify-center gap-1 @lg:flex">
       {tokens.map((token, index) =>
         token === 'ellipsis' ? (
           <span

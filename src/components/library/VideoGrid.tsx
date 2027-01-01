@@ -10,7 +10,7 @@
  * @module components/library/VideoGrid
  */
 
-import { Suspense, lazy, useMemo, useCallback } from "react";
+import { Suspense, lazy, useMemo, useCallback, useRef, useEffect } from "react";
 import {
   LIBRARY_PAGE_SIZE,
   clampPage,
@@ -19,6 +19,7 @@ import {
   slicePage,
 } from "@/lib/pagination";
 import { LibraryPagination } from "./LibraryPagination";
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useVideoSearch } from "@/hooks/useVideoSearch";
@@ -97,6 +98,7 @@ export function VideoGrid() {
     setFilters,
     setViewMode,
     setPage,
+    clearSearchAndFilters,
   } = useLibraryQueryState()
 
   const router = useRouter();
@@ -175,6 +177,15 @@ export function VideoGrid() {
     [filteredCount, currentPage]
   );
 
+  const resultSummary = useRef<HTMLDivElement>(null)
+  const requestedPage = useRef<number | null>(null)
+  useEffect(() => {
+    if (requestedPage.current !== currentPage) return
+    requestedPage.current = null
+    resultSummary.current?.focus({ preventScroll: true })
+    resultSummary.current?.scrollIntoView({ block: "start" })
+  }, [currentPage])
+
   // Encrypted IDs for cache status (filtered set; badges only shown on current page)
   const encryptedVideoIds = useMemo(() => {
     return videos.filter((v) => v.isEncrypted).map((v) => v.id);
@@ -250,7 +261,7 @@ export function VideoGrid() {
 
       {/* Results count and cache stats */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-        <div className="text-sm text-muted-foreground">
+        <div ref={resultSummary} tabIndex={-1} role="status" className="scroll-mt-20 text-sm text-muted-foreground">
           {filteredCount === 0 ? (
             "No videos"
           ) : filteredCount === totalCount ? (
@@ -336,7 +347,11 @@ export function VideoGrid() {
         <LibraryPagination
           currentPage={currentPage}
           totalPages={totalPages}
-          onPageChange={setPage}
+          onPageChange={(next) => {
+            if (next === currentPage) return
+            requestedPage.current = next
+            setPage(next)
+          }}
         />
       )}
 
@@ -350,8 +365,11 @@ export function VideoGrid() {
             No videos match your search
           </h3>
           <p className="text-sm text-muted-foreground">
-            Try adjusting your filters or search query
+            Try fewer words or remove a filter.
           </p>
+          <Button type="button" variant="outline" className="mt-4 min-h-11" onClick={clearSearchAndFilters}>
+            Clear search and filters
+          </Button>
         </div>
       )}
 
