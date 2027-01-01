@@ -97,7 +97,15 @@ jobs:
         env:
           PINME_APPKEY: ${{ secrets.PINME_APPKEY }}
         run: |
-          npx pinme@2.0.12 set-appkey "$PINME_APPKEY"
+          # PinMe can reject the key while returning exit status zero.
+          if ! auth_result=$(npx pinme@2.0.12 set-appkey "$PINME_APPKEY" 2>&1); then
+            echo "::error::PinMe authentication command failed."
+            exit 1
+          fi
+          if grep -Fqi 'token has expired or is invalid' <<< "$auth_result"; then
+            echo "::error::PinMe rejected PINME_APPKEY. Refresh the Actions secret and rerun deployment."
+            exit 1
+          fi
           npx pinme@2.0.12 show-appkey
 
       - name: Deploy to PinMe (IPFS)
