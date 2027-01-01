@@ -178,6 +178,8 @@ export function VideoGrid() {
     [filteredCount, currentPage]
   );
 
+  const hasQuery = Boolean(searchQuery.trim())
+  const hasFilters = Boolean(filters.encrypted || filters.hasAiData)
   const resultSummary = useRef<HTMLDivElement>(null)
   const requestedPage = useRef<number | null>(null)
   useEffect(() => {
@@ -381,14 +383,29 @@ export function VideoGrid() {
             <SearchIcon className="w-6 h-6 text-muted-foreground" />
           </div>
           <h3 className="text-base font-medium mb-1">
-            No videos match your search
+            {hasQuery ? 'No videos match your search' : 'No videos match these filters'}
           </h3>
           <p className="text-sm text-muted-foreground">
-            Try fewer words or remove a filter.
+            {hasFilters && hasQuery
+              ? 'Keep your search and try it without filters.'
+              : hasFilters ? 'Remove filters to see the full library.' : 'Try fewer words or a different creator.'}
           </p>
-          <Button type="button" variant="outline" className="mt-4 min-h-11" onClick={clearSearchAndFilters}>
-            Clear search and filters
-          </Button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {hasQuery && hasFilters && (
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                resultSummary.current?.focus()
+                setFilters({})
+              }}>
+                Remove filters
+              </Button>
+            )}
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+              resultSummary.current?.focus()
+              clearSearchAndFilters()
+            }}>
+              {hasQuery && hasFilters ? 'Clear search and filters' : hasFilters ? 'Clear filters' : 'Clear search'}
+            </Button>
+          </div>
         </div>
       )}
 

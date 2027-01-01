@@ -92,12 +92,11 @@ const defaultOptions: Required<UseVideoSearchOptions> = {
 function filterByQuery(videos: Video[], query: string): Video[] {
   if (!query.trim()) return videos
 
-  const searchTerm = query.toLowerCase().trim()
-  
+  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/))]
   return videos.filter(video => {
-    const titleMatch = video.title.toLowerCase().includes(searchTerm)
-    const creatorMatch = video.creatorHandle?.toLowerCase().includes(searchTerm)
-    return titleMatch || creatorMatch
+    const title = video.title.toLowerCase()
+    const creator = video.creatorHandle?.toLowerCase()
+    return terms.every(term => title.includes(term) || creator?.includes(term))
   })
 }
 
