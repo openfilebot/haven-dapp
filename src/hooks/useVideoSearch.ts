@@ -215,6 +215,24 @@ function applyFilters(videos: Video[], filters: VideoFilters): Video[] {
 // Main Hook
 // ============================================================================
 
+/** Controlled results for screens where the URL owns the query, filters and ordering. */
+export function useVideoResults({ query, filters, sortBy, sortOrder }: Required<UseVideoSearchOptions>) {
+  const { videos, isLoading, isError, error } = useVideos()
+  const filteredVideos = useMemo(() => {
+    const matches = query ? filterByQuery(videos, query) : [...videos]
+    return sortVideos(applyFilters(matches, filters), sortBy, sortOrder)
+  }, [videos, query, filters, sortBy, sortOrder])
+
+  return {
+    videos: filteredVideos,
+    totalCount: videos.length,
+    filteredCount: filteredVideos.length,
+    isLoading,
+    isError,
+    error,
+  }
+}
+
 /**
  * Hook for searching, filtering, and sorting videos.
  * 
@@ -263,25 +281,7 @@ export function useVideoSearch(
     ...initialOptions,
   })
 
-  const { videos, isLoading, isError, error } = useVideos()
-
-  // Apply filters and sorting
-  const filteredVideos = useMemo(() => {
-    let result = [...videos]
-
-    // Text search
-    if (options.query) {
-      result = filterByQuery(result, options.query)
-    }
-
-    // Apply filters
-    result = applyFilters(result, options.filters)
-
-    // Sort
-    result = sortVideos(result, options.sortBy, options.sortOrder)
-
-    return result
-  }, [videos, options])
+  const results = useVideoResults(options)
 
   // Control functions
   const setQuery = useCallback((query: string) => {
@@ -305,12 +305,7 @@ export function useVideoSearch(
   }, [])
 
   return {
-    videos: filteredVideos,
-    totalCount: videos.length,
-    filteredCount: filteredVideos.length,
-    isLoading,
-    isError,
-    error,
+    ...results,
     setQuery,
     setFilters,
     setSortBy,

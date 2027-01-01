@@ -22,7 +22,7 @@ import { LibraryPagination } from "./LibraryPagination";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useVideoSearch } from "@/hooks/useVideoSearch";
+import { useVideoResults } from "@/hooks/useVideoSearch";
 import { useCacheStatus } from "@/hooks/useCacheStatus";
 import { useLibraryQueryState } from "@/hooks/useLibraryQueryState";
 import { VideoListItem } from "./VideoListItem";
@@ -150,7 +150,7 @@ export function VideoGrid() {
     isLoading,
     isError,
     error,
-  } = useVideoSearch({
+  } = useVideoResults({
     query: searchQuery,
     filters,
     sortBy,
