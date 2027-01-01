@@ -106,15 +106,16 @@ export function SearchBar({
           }
         }}
         placeholder={placeholder}
-        className="pl-10 pr-10 w-full min-h-[44px] text-base-ios touch-manipulation"
+        className="pl-10 pr-12 w-full [&::-webkit-search-cancel-button]:hidden min-h-[44px] text-base-ios touch-manipulation"
         aria-label="Search videos"
         aria-keyshortcuts="/"
       />
       {inputValue && (
         <Button
+          type="button"
           variant="ghost"
           size="icon"
-          className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 min-h-[32px] min-w-[32px] hover:bg-transparent touch-manipulation"
+          className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 hover:bg-transparent touch-manipulation"
           onClick={handleClear}
           aria-label="Clear search"
         >

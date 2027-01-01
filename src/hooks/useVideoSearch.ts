@@ -217,7 +217,7 @@ function applyFilters(videos: Video[], filters: VideoFilters): Video[] {
 
 /** Controlled results for screens where the URL owns the query, filters and ordering. */
 export function useVideoResults({ query, filters, sortBy, sortOrder }: Required<UseVideoSearchOptions>) {
-  const { videos, isLoading, isError, error } = useVideos()
+  const { videos, isLoading, isFetching, isError, error, refetch } = useVideos()
   const filteredVideos = useMemo(() => {
     const matches = query ? filterByQuery(videos, query) : [...videos]
     return sortVideos(applyFilters(matches, filters), sortBy, sortOrder)
@@ -227,6 +227,8 @@ export function useVideoResults({ query, filters, sortBy, sortOrder }: Required<
     videos: filteredVideos,
     totalCount: videos.length,
     filteredCount: filteredVideos.length,
+    isFetching,
+    refetch,
     isLoading,
     isError,
     error,

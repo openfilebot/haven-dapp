@@ -149,7 +149,8 @@ export function VideoGrid() {
     filteredCount,
     isLoading,
     isError,
-    error,
+    isFetching,
+    refetch,
   } = useVideoResults({
     query: searchQuery,
     filters,
@@ -194,10 +195,19 @@ export function VideoGrid() {
   // Check cache status for encrypted videos
   const { cacheStatus, cachedCount, totalCacheSize, isLoading: isCacheLoading } = useCacheStatus(encryptedVideoIds);
 
+  // Keep the last successful collection usable when a background refresh fails.
+  const retry = (
+    <Button type="button" variant="outline" className="min-h-11 shrink-0"
+      disabled={isFetching} onClick={() => void refetch()}>
+      {isFetching ? "Retrying…" : "Try again"}
+    </Button>
+  );
+
   // Handle loading state
-  if (isLoading) {
+  if (isLoading && !totalCount) {
     return (
       <div className="space-y-4">
+        <span role="status" className="sr-only">Loading your library…</span>
         <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
           <div className="flex-1 w-full sm:w-auto">
             <div className="h-10 bg-line animate-pulse" />
@@ -213,17 +223,17 @@ export function VideoGrid() {
   }
 
   // Handle error state
-  if (isError) {
+  if (isError && !totalCount) {
     return (
       <div className="text-center py-20">
         <div className="w-16 h-16 mx-auto mb-4 bg-destructive/10 flex items-center justify-center">
           <ErrorIcon className="w-8 h-8 text-destructive" />
         </div>
-        <h3 className="text-lg font-semibold mb-2">Failed to load videos</h3>
-        <p className="text-muted-foreground max-w-sm mx-auto">
-          {error?.message ||
-            "An error occurred while loading your videos. Please try again."}
+        <h2 role="alert" className="text-lg font-semibold mb-2">Couldn’t load your library</h2>
+        <p className="text-muted-foreground max-w-sm mx-auto mb-4">
+          Check your connection and try again.
         </p>
+        {retry}
       </div>
     );
   }
@@ -258,6 +268,15 @@ export function VideoGrid() {
           <ViewToggle mode={viewMode} onChange={setViewMode} />
         </div>
       </div>
+
+      {isError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
+          <p role="status" className="text-sm text-fg">
+            {isFetching ? "Refreshing your library…" : "Couldn’t refresh. Showing your last saved results."}
+          </p>
+          {retry}
+        </div>
+      )}
 
       {/* Results count and cache stats */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
